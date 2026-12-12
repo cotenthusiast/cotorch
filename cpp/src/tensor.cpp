@@ -329,6 +329,112 @@ Tensor Tensor::relu() const {
   return unary_op([](float x) { return x > 0 ? x : 0.0f; });
 }
 
+// ---------- reductions ----------
+
+Tensor Tensor::sum() const {
+  float sum = 0.0f;
+  for (int i = 0; i < numel(); i++) {
+    sum += (*this)(unravel(i));
+  }
+  return Tensor::full({}, sum);
+}
+Tensor Tensor::sum(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    float total = 0.0f;
+    std::vector<int> idx = out.unravel(i);
+    for (int k = 0; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      total += (*this)(in_idx);
+    }
+    out(idx) = total;
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+Tensor Tensor::mean() const { return sum().div(numel()); }
+Tensor Tensor::mean(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+  return sum(dim, keepdim) / shape_[dim];
+}
+Tensor Tensor::max() const {
+  float max = (*this)(unravel(0));
+  for (int i = 1; i < numel(); i++) {
+    max = std::max(max, (*this)(unravel(i)));
+  }
+  return Tensor::full({}, max);
+}
+Tensor Tensor::max(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    std::vector<int> idx = out.unravel(i);
+    std::vector<int> in_idx = idx;
+    in_idx.insert(in_idx.begin() + dim, 0);
+    float max = (*this)(in_idx);
+    for (int k = 1; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      max = std::max((*this)(in_idx), max);
+    }
+    out(idx) = max;
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+Tensor Tensor::argmax(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    std::vector<int> idx = out.unravel(i);
+    std::vector<int> in_idx = idx;
+    in_idx.insert(in_idx.begin() + dim, 0);
+    float max = (*this)(in_idx);
+    int best_k = 0;
+    for (int k = 1; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      float value = (*this)(in_idx);
+      if (value > max) {
+        max = value;
+        best_k = k;
+      }
+    }
+    out(idx) = static_cast<float>(best_k);
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+
 // ---------- getters ----------
 std::vector<int> Tensor::shape() const { return shape_; }
 std::vector<int> Tensor::stride() const { return stride_; }
