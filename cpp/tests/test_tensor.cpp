@@ -1114,7 +1114,6 @@ int main() {
       {"test_view", test_view},
       {"test_reshape", test_reshape},
       {"test_flatten", test_flatten},
-      {"test_flatten", test_flatten},
       {"test_expand", test_expand},
       {"test_item", test_item},
       {"test_broadcasting", test_broadcasting},
