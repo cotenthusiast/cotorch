@@ -605,3 +605,12 @@ Tensor Tensor::unary_op(float (*op)(float)) const {
 
   return t2;
 }
+
+Tensor operator+(float value, const Tensor &t) { return t + value; }
+Tensor operator*(float value, const Tensor &t) { return t * value; }
+Tensor operator-(float value, const Tensor &t) {
+  return Tensor::full({}, value) - t;
+}
+Tensor operator/(float value, const Tensor &t) {
+  return Tensor::full({}, value) / t;
+}
