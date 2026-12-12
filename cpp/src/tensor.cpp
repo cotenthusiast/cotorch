@@ -306,6 +306,29 @@ Tensor Tensor::operator-(float value) const { return sub(value); }
 Tensor Tensor::operator*(float value) const { return mul(value); }
 Tensor Tensor::operator/(float value) const { return div(value); }
 
+Tensor Tensor::operator-() const { return neg(); } // negation
+
+// ---------- unary ----------
+
+Tensor Tensor::neg() const {
+  return unary_op([](float x) { return -x; });
+}
+Tensor Tensor::exp() const {
+  return unary_op([](float x) { return std::exp(x); });
+}
+Tensor Tensor::log() const {
+  return unary_op([](float x) { return std::log(x); });
+}
+Tensor Tensor::sqrt() const {
+  return unary_op([](float x) { return std::sqrt(x); });
+}
+Tensor Tensor::abs() const {
+  return unary_op([](float x) { return std::abs(x); });
+}
+Tensor Tensor::relu() const {
+  return unary_op([](float x) { return x > 0 ? x : 0.0f; });
+}
+
 // ---------- getters ----------
 std::vector<int> Tensor::shape() const { return shape_; }
 std::vector<int> Tensor::stride() const { return stride_; }
