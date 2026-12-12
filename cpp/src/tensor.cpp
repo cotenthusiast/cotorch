@@ -368,3 +368,70 @@ void Tensor::check_index(const std::vector<int> &idx) const {
     }
   }
 }
+
+// ---------- op helpers ----------
+
+/*
+- right align both shapes, if they dont match, broadcast the smaller one to the
+larger one (only if its 1), otherwise raise
+- if theyre different sizes, take the remaining from the bigger shape
+*/
+
+std::vector<int> Tensor::broadcast_shape(const std::vector<int> &a,
+                                         const std::vector<int> &b) {
+
+  const std::vector<int> &longer = a.size() >= b.size() ? a : b;
+  const std::vector<int> &shorter = a.size() >= b.size() ? b : a;
+
+  int max_size = static_cast<int>(std::max(a.size(), b.size()));
+  int min_size = static_cast<int>(std::min(a.size(), b.size()));
+  int offset = max_size - min_size;
+
+  std::vector<int> new_shape(max_size);
+
+  for (int i = max_size - 1; i >= offset; i--) {
+    int max = std::max(longer[i], shorter[i - offset]);
+    int min = std::min(longer[i], shorter[i - offset]);
+    if (min != max) {
+      if (min != 1) {
+        throw std::invalid_argument(
+            "broadcast_shape: cannot broadcast dim " + std::to_string(i) +
+            ": sizes " + std::to_string(longer[i]) + " and " +
+            std::to_string(shorter[i - offset]) + " differ and neither is 1");
+      }
+    }
+    new_shape[i] = max;
+  }
+  for (int i = offset - 1; i >= 0; i--) {
+    new_shape[i] = longer[i];
+  }
+
+  return new_shape;
+}
+
+Tensor Tensor::binary_op(const Tensor &other, float (*op)(float, float)) const {
+  std::vector<int> new_shape = broadcast_shape(shape_, other.shape());
+
+  Tensor t1 = expand(new_shape);
+  Tensor t2 = other.expand(new_shape);
+
+  Tensor t3 = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < numel(new_shape); i++) {
+    std::vector<int> idx = t3.unravel(i);
+    t3(idx) = op(t1(idx), t2(idx));
+  }
+
+  return t3;
+}
+
+Tensor Tensor::unary_op(float (*op)(float)) const {
+  Tensor t2 = Tensor::zeros(shape_);
+
+  for (int i = 0; i < numel(); i++) {
+    std::vector<int> idx = t2.unravel(i);
+    t2(idx) = op((*this)(idx));
+  }
+
+  return t2;
+}
