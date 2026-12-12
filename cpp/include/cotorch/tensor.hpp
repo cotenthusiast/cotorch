@@ -3,10 +3,6 @@
 #include <iostream>
 #include <memory>
 #include <ostream>
-#include <random>
-#include <set>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 class Tensor {

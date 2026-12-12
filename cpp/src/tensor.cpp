@@ -1,10 +1,14 @@
 #include "cotorch/tensor.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <memory>
 #include <ostream>
+#include <random>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
