@@ -441,7 +441,7 @@ Tensor Tensor::argmax(int dim, bool keepdim) const {
 
 // ---------- linear algebra ----------
 
-Tensor Tensor::matmul(const Tensor &other) const {
+Tensor Tensor::matmul(const Tensor & /*other*/) const {
   // return Matmul::matmul((*this), other);
   throw std::logic_error("matmul: not implemented yet");
 }
