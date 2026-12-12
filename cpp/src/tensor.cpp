@@ -435,6 +435,13 @@ Tensor Tensor::argmax(int dim, bool keepdim) const {
   return out;
 }
 
+// ---------- linear algebra ----------
+
+Tensor Tensor::matmul(const Tensor &other) const {
+  // return Matmul::matmul((*this), other);
+  throw std::logic_error("matmul: not implemented yet");
+}
+
 // ---------- getters ----------
 std::vector<int> Tensor::shape() const { return shape_; }
 std::vector<int> Tensor::stride() const { return stride_; }
