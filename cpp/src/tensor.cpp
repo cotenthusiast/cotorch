@@ -276,6 +276,36 @@ float Tensor::item() const {
   return (*memory_)[offset_];
 }
 
+// ---------- elementwise (broadcasting) ----------
+
+Tensor Tensor::add(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x + y; });
+}
+Tensor Tensor::sub(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x - y; });
+}
+Tensor Tensor::mul(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x * y; });
+}
+Tensor Tensor::div(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x / y; });
+}
+
+Tensor Tensor::add(float value) const { return add(Tensor::full({}, value)); }
+Tensor Tensor::sub(float value) const { return sub(Tensor::full({}, value)); }
+Tensor Tensor::mul(float value) const { return mul(Tensor::full({}, value)); }
+Tensor Tensor::div(float value) const { return div(Tensor::full({}, value)); }
+
+Tensor Tensor::operator+(const Tensor &other) const { return add(other); }
+Tensor Tensor::operator-(const Tensor &other) const { return sub(other); }
+Tensor Tensor::operator*(const Tensor &other) const { return mul(other); }
+Tensor Tensor::operator/(const Tensor &other) const { return div(other); }
+
+Tensor Tensor::operator+(float value) const { return add(value); }
+Tensor Tensor::operator-(float value) const { return sub(value); }
+Tensor Tensor::operator*(float value) const { return mul(value); }
+Tensor Tensor::operator/(float value) const { return div(value); }
+
 // ---------- getters ----------
 std::vector<int> Tensor::shape() const { return shape_; }
 std::vector<int> Tensor::stride() const { return stride_; }
