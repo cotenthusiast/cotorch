@@ -3,10 +3,6 @@
 #include <iostream>
 #include <memory>
 #include <ostream>
-#include <random>
-#include <set>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 class Tensor {
@@ -58,6 +54,49 @@ public:
   Tensor &fill(float value);
   float item() const; // value of a single-element tensor, throws otherwise
 
+  // --------- elementwise (broadcasting) ---------
+  Tensor add(const Tensor &other) const;
+  Tensor sub(const Tensor &other) const;
+  Tensor mul(const Tensor &other) const;
+  Tensor div(const Tensor &other) const;
+
+  Tensor add(float value) const;
+  Tensor sub(float value) const;
+  Tensor mul(float value) const;
+  Tensor div(float value) const;
+
+  Tensor operator+(const Tensor &other) const;
+  Tensor operator-(const Tensor &other) const;
+  Tensor operator*(const Tensor &other) const; // elementwise, not matmul
+  Tensor operator/(const Tensor &other) const;
+
+  Tensor operator+(float value) const;
+  Tensor operator-(float value) const;
+  Tensor operator*(float value) const;
+  Tensor operator/(float value) const;
+
+  Tensor operator-() const; // negation
+
+  // --------- unary ---------
+  Tensor neg() const;
+  Tensor exp() const;
+  Tensor log() const;
+  Tensor sqrt() const;
+  Tensor abs() const;
+  Tensor relu() const;
+
+  // --------- reductions ---------
+  Tensor sum() const; // all elements, returns a 0-D tensor
+  Tensor sum(int dim, bool keepdim = false) const;
+  Tensor mean() const;
+  Tensor mean(int dim, bool keepdim = false) const;
+  Tensor max() const;
+  Tensor max(int dim, bool keepdim = false) const;
+  Tensor argmax(int dim, bool keepdim = false) const; // for accuracy later
+
+  // --------- linear algebra ---------
+  Tensor matmul(const Tensor &other) const;
+
   // ---------- getters ----------
   std::vector<int> shape() const;
   std::vector<int> stride() const;
@@ -87,4 +126,15 @@ private:
   int normalize_dim(int dim, int range) const;
   void print_recursive(std::ostream &os, std::vector<int> &idx) const;
   void check_index(const std::vector<int> &idx) const;
+
+  // --------- op helpers ---------
+  static std::vector<int> broadcast_shape(const std::vector<int> &a,
+                                          const std::vector<int> &b);
+  Tensor binary_op(const Tensor &other, float (*op)(float, float)) const;
+  Tensor unary_op(float (*op)(float)) const;
 };
+
+Tensor operator+(float value, const Tensor &t);
+Tensor operator-(float value, const Tensor &t);
+Tensor operator*(float value, const Tensor &t);
+Tensor operator/(float value, const Tensor &t);

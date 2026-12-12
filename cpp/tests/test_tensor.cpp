@@ -833,6 +833,261 @@ static bool test_item() {
   return true;
 }
 
+/*
+15. Broadcasting
+
+{4, 3} + {3} (bias): shape {4, 3} and values
+{4, 3} + {4, 1} (column): shape {4, 3} and values
+{4, 1} + {1, 5}: shape {4, 5} and values
+{4, 3} ones + 2: shape {4, 3}, every element is 3
+{2, 4, 8, 8} + {3, 8} throws std::invalid_argument
+*/
+
+static bool test_broadcasting() {
+  std::vector<int> expected_shape = {4, 3};
+  std::vector<float> base_values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  Tensor base_tensor = Tensor::from_data(base_values, expected_shape);
+  Tensor bias = Tensor::from_data({1, 2, 3}, {3});
+  Tensor column = Tensor::from_data({1, 2, 3, 4}, {4, 1});
+
+  // {4, 3} + {3} (bias): shape {4, 3} and values
+  Tensor added_bias = base_tensor.add(bias);
+  std::vector<float> expected_bias = {1, 3, 5, 4, 6, 8, 7, 9, 11, 10, 12, 14};
+  if (!(added_bias.shape() == expected_shape &&
+        check_values(added_bias, expected_bias))) {
+    return false;
+  }
+
+  // {4, 3} + {4, 1} (column): shape {4, 3} and values
+  Tensor added_column = base_tensor.add(column);
+  std::vector<float> expected_column = {1, 2,  3,  5,  6,  7,
+                                        9, 10, 11, 13, 14, 15};
+  if (!(added_column.shape() == expected_shape &&
+        check_values(added_column, expected_column))) {
+    return false;
+  }
+
+  // {4, 1} + {1, 5}: shape {4, 5} and values
+  Tensor row = Tensor::from_data({10, 20, 30, 40, 50}, {1, 5});
+  Tensor added_row = column.add(row);
+  std::vector<int> expected_row_shape = {4, 5};
+  std::vector<float> expected_row = {11, 21, 31, 41, 51, 12, 22, 32, 42, 52,
+                                     13, 23, 33, 43, 53, 14, 24, 34, 44, 54};
+  if (!(added_row.shape() == expected_row_shape &&
+        check_values(added_row, expected_row))) {
+    return false;
+  }
+
+  // {4, 3} ones + 2: shape {4, 3}, every element is 3
+  Tensor added_scalar = Tensor::ones(expected_shape).add(2.0f);
+  if (!(added_scalar.shape() == expected_shape &&
+        check_value(added_scalar, 3))) {
+    return false;
+  }
+
+  // {2, 4, 8, 8} + {3, 8} throws std::invalid_argument
+  try {
+    Tensor::zeros({2, 4, 8, 8}).add(Tensor::zeros({3, 8}));
+    return false;
+  } catch (const std::invalid_argument &e) {
+  } catch (const std::exception &e) {
+    return false;
+  }
+
+  return true;
+}
+
+/*
+16. Binary operations and arithmetic operators
+
+a.sub(b): values 6, 3
+a.mul(b): values 16, 18
+a.div(b): values 4, 2
+a + b: values 10, 9
+a - b: values 6, 3
+a * b: values 16, 18
+a / b: values 4, 2
+-a: values -8, -6
+*/
+
+static bool test_arithmetic() {
+  Tensor a = Tensor::from_data({8, 6}, {2});
+  Tensor b = Tensor::from_data({2, 3}, {2});
+  std::vector<float> expected_sub = {6, 3};
+  std::vector<float> expected_mul = {16, 18};
+  std::vector<float> expected_div = {4, 2};
+  std::vector<float> expected_add = {10, 9};
+  std::vector<float> expected_neg = {-8, -6};
+
+  // a.sub(b): values 6, 3
+  if (!check_values(a.sub(b), expected_sub)) {
+    return false;
+  }
+
+  // a.mul(b): values 16, 18
+  if (!check_values(a.mul(b), expected_mul)) {
+    return false;
+  }
+
+  // a.div(b): values 4, 2
+  if (!check_values(a.div(b), expected_div)) {
+    return false;
+  }
+
+  // a + b: values 10, 9
+  if (!check_values(a + b, expected_add)) {
+    return false;
+  }
+
+  // a - b: values 6, 3
+  if (!check_values(a - b, expected_sub)) {
+    return false;
+  }
+
+  // a * b: values 16, 18
+  if (!check_values(a * b, expected_mul)) {
+    return false;
+  }
+
+  // a / b: values 4, 2
+  if (!check_values(a / b, expected_div)) {
+    return false;
+  }
+
+  // -a: values -8, -6
+  return check_values(-a, expected_neg);
+}
+
+/*
+17. Unary operations
+
+neg on {-2, 3}: values 2, -3
+exp on {0, 1}: values 1, exp(1.0f)
+log on {1, 2}: values 0, log(2.0f)
+sqrt on {4, 9}: values 2, 3
+abs on {-2, 3}: values 2, 3
+relu on {-2, 3}: values 0, 3
+*/
+
+static bool test_unary() {
+  Tensor t = Tensor::from_data({-2, 3}, {2});
+
+  // neg on {-2, 3}: values 2, -3
+  std::vector<float> expected_neg = {2, -3};
+  if (!check_values(t.neg(), expected_neg)) {
+    return false;
+  }
+
+  // exp on {0, 1}: values 1, exp(1.0f)
+  std::vector<float> expected_exp = {1, std::exp(1.0f)};
+  if (!check_values(Tensor::from_data({0, 1}, {2}).exp(), expected_exp)) {
+    return false;
+  }
+
+  // log on {1, 2}: values 0, log(2.0f)
+  std::vector<float> expected_log = {0, std::log(2.0f)};
+  if (!check_values(Tensor::from_data({1, 2}, {2}).log(), expected_log)) {
+    return false;
+  }
+
+  // sqrt on {4, 9}: values 2, 3
+  std::vector<float> expected_positive = {2, 3};
+  if (!check_values(Tensor::from_data({4, 9}, {2}).sqrt(), expected_positive)) {
+    return false;
+  }
+
+  // abs on {-2, 3}: values 2, 3
+  if (!check_values(t.abs(), expected_positive)) {
+    return false;
+  }
+
+  // relu on {-2, 3}: values 0, 3
+  std::vector<float> expected_relu = {0, 3};
+  return check_values(t.relu(), expected_relu);
+}
+
+/*
+18. Reductions
+
+sum() == 21
+sum(1): values 6, 15
+sum(0): values 5, 7, 9
+sum(1, true): shape {2, 1}
+mean() == 3.5
+max() == 6
+max(0): values 4, 5, 6
+argmax(1): values 2, 2
+*/
+
+static bool test_reductions() {
+  Tensor t = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3});
+
+  // sum() == 21
+  if (t.sum().item() != 21) {
+    return false;
+  }
+
+  // sum(1): values 6, 15
+  std::vector<float> expected_sum_1 = {6, 15};
+  if (!check_values(t.sum(1), expected_sum_1)) {
+    return false;
+  }
+
+  // sum(0): values 5, 7, 9
+  std::vector<float> expected_sum_0 = {5, 7, 9};
+  if (!check_values(t.sum(0), expected_sum_0)) {
+    return false;
+  }
+
+  // sum(1, true): shape {2, 1}
+  std::vector<int> expected_shape = {2, 1};
+  if (t.sum(1, true).shape() != expected_shape) {
+    return false;
+  }
+
+  // mean() == 3.5
+  if (t.mean().item() != 3.5f) {
+    return false;
+  }
+
+  // max() == 6
+  if (t.max().item() != 6) {
+    return false;
+  }
+
+  // max(0): values 4, 5, 6
+  std::vector<float> expected_max = {4, 5, 6};
+  if (!check_values(t.max(0), expected_max)) {
+    return false;
+  }
+
+  // argmax(1): values 2, 2
+  std::vector<float> expected_argmax = {2, 2};
+  return check_values(t.argmax(1), expected_argmax);
+}
+
+/*
+19. matmul
+
+matmul on compatible shapes throws std::logic_error
+*/
+
+static bool test_matmul() {
+  Tensor a = Tensor::ones({2, 3});
+  Tensor b = Tensor::ones({3, 2});
+
+  // matmul on compatible shapes throws std::logic_error
+  try {
+    a.matmul(b);
+    return false;
+  } catch (const std::logic_error &e) {
+  } catch (const std::exception &e) {
+    return false;
+  }
+
+  return true;
+}
+
 // main
 int main() {
   // Run the individual tests
@@ -861,7 +1116,12 @@ int main() {
       {"test_flatten", test_flatten},
       {"test_flatten", test_flatten},
       {"test_expand", test_expand},
-      {"test_item", test_item}};
+      {"test_item", test_item},
+      {"test_broadcasting", test_broadcasting},
+      {"test_arithmetic", test_arithmetic},
+      {"test_unary", test_unary},
+      {"test_reductions", test_reductions},
+      {"test_matmul", test_matmul}};
 
   int failures = 0;
   for (const Test &test : tests) {

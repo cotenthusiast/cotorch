@@ -1,10 +1,14 @@
 #include "cotorch/tensor.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <memory>
 #include <ostream>
+#include <random>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -276,6 +280,172 @@ float Tensor::item() const {
   return (*memory_)[offset_];
 }
 
+// ---------- elementwise (broadcasting) ----------
+
+Tensor Tensor::add(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x + y; });
+}
+Tensor Tensor::sub(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x - y; });
+}
+Tensor Tensor::mul(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x * y; });
+}
+Tensor Tensor::div(const Tensor &other) const {
+  return binary_op(other, [](float x, float y) { return x / y; });
+}
+
+Tensor Tensor::add(float value) const { return add(Tensor::full({}, value)); }
+Tensor Tensor::sub(float value) const { return sub(Tensor::full({}, value)); }
+Tensor Tensor::mul(float value) const { return mul(Tensor::full({}, value)); }
+Tensor Tensor::div(float value) const { return div(Tensor::full({}, value)); }
+
+Tensor Tensor::operator+(const Tensor &other) const { return add(other); }
+Tensor Tensor::operator-(const Tensor &other) const { return sub(other); }
+Tensor Tensor::operator*(const Tensor &other) const { return mul(other); }
+Tensor Tensor::operator/(const Tensor &other) const { return div(other); }
+
+Tensor Tensor::operator+(float value) const { return add(value); }
+Tensor Tensor::operator-(float value) const { return sub(value); }
+Tensor Tensor::operator*(float value) const { return mul(value); }
+Tensor Tensor::operator/(float value) const { return div(value); }
+
+Tensor Tensor::operator-() const { return neg(); } // negation
+
+// ---------- unary ----------
+
+Tensor Tensor::neg() const {
+  return unary_op([](float x) { return -x; });
+}
+Tensor Tensor::exp() const {
+  return unary_op([](float x) { return std::exp(x); });
+}
+Tensor Tensor::log() const {
+  return unary_op([](float x) { return std::log(x); });
+}
+Tensor Tensor::sqrt() const {
+  return unary_op([](float x) { return std::sqrt(x); });
+}
+Tensor Tensor::abs() const {
+  return unary_op([](float x) { return std::abs(x); });
+}
+Tensor Tensor::relu() const {
+  return unary_op([](float x) { return x > 0 ? x : 0.0f; });
+}
+
+// ---------- reductions ----------
+
+Tensor Tensor::sum() const {
+  float sum = 0.0f;
+  for (int i = 0; i < numel(); i++) {
+    sum += (*this)(unravel(i));
+  }
+  return Tensor::full({}, sum);
+}
+Tensor Tensor::sum(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    float total = 0.0f;
+    std::vector<int> idx = out.unravel(i);
+    for (int k = 0; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      total += (*this)(in_idx);
+    }
+    out(idx) = total;
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+Tensor Tensor::mean() const { return sum().div(numel()); }
+Tensor Tensor::mean(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+  return sum(dim, keepdim) / shape_[dim];
+}
+Tensor Tensor::max() const {
+  float max = (*this)(unravel(0));
+  for (int i = 1; i < numel(); i++) {
+    max = std::max(max, (*this)(unravel(i)));
+  }
+  return Tensor::full({}, max);
+}
+Tensor Tensor::max(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    std::vector<int> idx = out.unravel(i);
+    std::vector<int> in_idx = idx;
+    in_idx.insert(in_idx.begin() + dim, 0);
+    float max = (*this)(in_idx);
+    for (int k = 1; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      max = std::max((*this)(in_idx), max);
+    }
+    out(idx) = max;
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+Tensor Tensor::argmax(int dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
+
+  std::vector<int> new_shape = shape_;
+  new_shape.erase(new_shape.begin() + dim);
+
+  Tensor out = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < out.numel(); i++) {
+    std::vector<int> idx = out.unravel(i);
+    std::vector<int> in_idx = idx;
+    in_idx.insert(in_idx.begin() + dim, 0);
+    float max = (*this)(in_idx);
+    int best_k = 0;
+    for (int k = 1; k < shape_[dim]; k++) {
+      std::vector<int> in_idx = idx;
+      in_idx.insert(in_idx.begin() + dim, k);
+      float value = (*this)(in_idx);
+      if (value > max) {
+        max = value;
+        best_k = k;
+      }
+    }
+    out(idx) = static_cast<float>(best_k);
+  }
+
+  if (keepdim) {
+    out = out.unsqueeze(dim);
+  }
+
+  return out;
+}
+
+// ---------- linear algebra ----------
+
+Tensor Tensor::matmul(const Tensor &other) const {
+  // return Matmul::matmul((*this), other);
+  throw std::logic_error("matmul: not implemented yet");
+}
+
 // ---------- getters ----------
 std::vector<int> Tensor::shape() const { return shape_; }
 std::vector<int> Tensor::stride() const { return stride_; }
@@ -367,4 +537,71 @@ void Tensor::check_index(const std::vector<int> &idx) const {
                               " with size " + std::to_string(shape_[k]));
     }
   }
+}
+
+// ---------- op helpers ----------
+
+/*
+- right align both shapes, if they dont match, broadcast the smaller one to the
+larger one (only if its 1), otherwise raise
+- if theyre different sizes, take the remaining from the bigger shape
+*/
+
+std::vector<int> Tensor::broadcast_shape(const std::vector<int> &a,
+                                         const std::vector<int> &b) {
+
+  const std::vector<int> &longer = a.size() >= b.size() ? a : b;
+  const std::vector<int> &shorter = a.size() >= b.size() ? b : a;
+
+  int max_size = static_cast<int>(std::max(a.size(), b.size()));
+  int min_size = static_cast<int>(std::min(a.size(), b.size()));
+  int offset = max_size - min_size;
+
+  std::vector<int> new_shape(max_size);
+
+  for (int i = max_size - 1; i >= offset; i--) {
+    int max = std::max(longer[i], shorter[i - offset]);
+    int min = std::min(longer[i], shorter[i - offset]);
+    if (min != max) {
+      if (min != 1) {
+        throw std::invalid_argument(
+            "broadcast_shape: cannot broadcast dim " + std::to_string(i) +
+            ": sizes " + std::to_string(longer[i]) + " and " +
+            std::to_string(shorter[i - offset]) + " differ and neither is 1");
+      }
+    }
+    new_shape[i] = max;
+  }
+  for (int i = offset - 1; i >= 0; i--) {
+    new_shape[i] = longer[i];
+  }
+
+  return new_shape;
+}
+
+Tensor Tensor::binary_op(const Tensor &other, float (*op)(float, float)) const {
+  std::vector<int> new_shape = broadcast_shape(shape_, other.shape());
+
+  Tensor t1 = expand(new_shape);
+  Tensor t2 = other.expand(new_shape);
+
+  Tensor t3 = Tensor::zeros(new_shape);
+
+  for (int i = 0; i < numel(new_shape); i++) {
+    std::vector<int> idx = t3.unravel(i);
+    t3(idx) = op(t1(idx), t2(idx));
+  }
+
+  return t3;
+}
+
+Tensor Tensor::unary_op(float (*op)(float)) const {
+  Tensor t2 = Tensor::zeros(shape_);
+
+  for (int i = 0; i < numel(); i++) {
+    std::vector<int> idx = t2.unravel(i);
+    t2(idx) = op((*this)(idx));
+  }
+
+  return t2;
 }
