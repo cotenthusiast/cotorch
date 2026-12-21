@@ -149,3 +149,12 @@ def test_empty_reductions(name):
     with pytest.raises(ValueError):
         reduce(0)
     assert reduce(1).shape == [0]
+
+
+@pytest.mark.parametrize("key", [(1.5,), (slice(None),), ("1",)])
+def test_invalid_tuple_index_types(key):
+    t = ct.ones([3])
+    with pytest.raises(TypeError):
+        _ = t[key]
+    with pytest.raises(TypeError):
+        t[key] = 1

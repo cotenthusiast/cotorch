@@ -14,6 +14,14 @@ using cotorch::Tensor;
 using Shape = std::vector<index_t>;
 
 namespace {
+Shape tuple_index(const py::tuple &idx) {
+  try {
+    return idx.cast<Shape>();
+  } catch (const py::cast_error &) {
+    throw py::type_error("expected a tuple of integer indices");
+  }
+}
+
 py::buffer_info export_buffer(Tensor &t) {
   auto shape = t.shape();
   auto strides = t.stride();
@@ -96,9 +104,9 @@ PYBIND11_MODULE(_core, m) {
       .def("contiguous", &Tensor::contiguous)
       .def("is_contiguous", &Tensor::is_contiguous)
       .def("__getitem__",
-           [](const Tensor &x, py::tuple idx) { return x(idx.cast<Shape>()); })
+           [](const Tensor &x, py::tuple idx) { return x(tuple_index(idx)); })
       .def("__setitem__",
-           [](Tensor &x, py::tuple idx, float v) { x(idx.cast<Shape>()) = v; })
+           [](Tensor &x, py::tuple idx, float v) { x(tuple_index(idx)) = v; })
       .def("fill", &Tensor::fill, "value"_a,
            py::return_value_policy::reference_internal)
       .def("item", &Tensor::item)
