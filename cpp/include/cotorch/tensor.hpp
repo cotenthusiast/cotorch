@@ -52,6 +52,7 @@ public:
   // ---------- layout ----------
   Tensor contiguous() const;
   bool is_contiguous() const;
+  float *data() { return numel() == 0 ? nullptr : memory_->data() + offset_; }
 
   // ---------- size ----------
   index_t numel() const;

@@ -2,8 +2,39 @@
 
 from importlib.metadata import version
 
-from ._core import Kernel, benchmark_matmul, matmul
+from ._core import (
+    DEFAULT_BLOCK_SIZE,
+    Kernel,
+    Tensor,
+    arange,
+    benchmark_matmul,
+    from_buffer,
+    from_data,
+    full,
+    manual_seed,
+    matmul,
+    ones,
+    rand,
+    randn,
+    zeros,
+)
 
 __version__ = version("cotorch")
 
-__all__ = ["__version__", "matmul", "benchmark_matmul", "Kernel"]
+__all__ = [
+    "__version__",
+    "Tensor",
+    "zeros",
+    "ones",
+    "full",
+    "arange",
+    "from_data",
+    "from_buffer",
+    "rand",
+    "randn",
+    "manual_seed",
+    "matmul",
+    "benchmark_matmul",
+    "Kernel",
+    "DEFAULT_BLOCK_SIZE",
+]
