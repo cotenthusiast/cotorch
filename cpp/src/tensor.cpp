@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <random>
@@ -154,6 +155,10 @@ Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {
   }
   std::vector<index_t> new_shape = shape_;
   new_shape[dim] = length;
+  if (start > 0 &&
+      stride_[dim] > (std::numeric_limits<index_t>::max() - offset_) / start) {
+    throw std::overflow_error("narrow: offset exceeds index range");
+  }
   index_t new_offset = offset_ + stride_[dim] * start;
   return Tensor(memory_, new_shape, stride_, new_offset);
 }

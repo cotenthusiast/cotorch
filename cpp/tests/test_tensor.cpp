@@ -1140,6 +1140,17 @@ static bool test_empty_blocked_matmul() {
   return result.shape() == std::vector<index_t>{limit, 0};
 }
 
+static bool test_empty_slice_offset_overflow() {
+  const auto limit = std::numeric_limits<index_t>::max();
+  Tensor t = Tensor::zeros({0, limit, 1}).narrow(1, limit, 0);
+  try {
+    t.narrow(2, 1, 0);
+  } catch (const std::overflow_error &) {
+    return true;
+  }
+  return false;
+}
+
 static bool test_large_numel() {
   return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
@@ -1258,6 +1269,7 @@ int main() {
       {"test_narrow_large_length", test_narrow_large_length},
       {"test_negative_dimensions", test_negative_dimensions},
       {"test_empty_blocked_matmul", test_empty_blocked_matmul},
+      {"test_empty_slice_offset_overflow", test_empty_slice_offset_overflow},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
