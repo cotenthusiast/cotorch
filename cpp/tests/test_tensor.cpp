@@ -10,6 +10,9 @@
 
 #include "cotorch/tensor.hpp"
 
+using cotorch::Kernel;
+using cotorch::Tensor;
+
 // 0. Helpers
 
 static bool check_value(Tensor t, float value) {
@@ -1066,26 +1069,82 @@ static bool test_reductions() {
   return check_values(t.argmax(1), expected_argmax);
 }
 
-/*
-19. matmul
+// 19. matmul
 
-matmul on compatible shapes throws std::logic_error
-*/
-
-static bool test_matmul() {
-  Tensor a = Tensor::ones({2, 3});
-  Tensor b = Tensor::ones({3, 2});
-
-  // matmul on compatible shapes throws std::logic_error
-  try {
-    a.matmul(b);
-    return false;
-  } catch (const std::logic_error &e) {
-  } catch (const std::exception &e) {
+static bool check_matmul(const Tensor &a, const Tensor &b,
+                         const std::vector<int> &shape,
+                         const std::vector<float> &values) {
+  auto matches = [&](const Tensor &result) {
+    return result.shape() == shape && check_values(result, values);
+  };
+  if (!matches(a.matmul(b))) {
     return false;
   }
-
+  for (Kernel kernel : {Kernel::Naive, Kernel::IKJ, Kernel::Blocked}) {
+    auto [result, timings] = a.benchmark_matmul(b, kernel);
+    if (!matches(result)) {
+      return false;
+    }
+  }
   return true;
+}
+
+static bool test_matmul_2d_all_kernels() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4}, {2, 2});
+  Tensor b = Tensor::from_data({5, 6, 7, 8}, {2, 2});
+  return check_matmul(a, b, {2, 2}, {19, 22, 43, 50});
+}
+
+static bool test_matmul_non_square() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3});
+  Tensor b = Tensor::arange(12).reshape({3, 4});
+  return check_matmul(a, b, {2, 4}, {32, 38, 44, 50, 68, 83, 98, 113});
+}
+
+static bool test_matmul_batched() {
+  Tensor a = Tensor::arange(8).reshape({2, 2, 2});
+  Tensor b = Tensor::from_data({1, 2, 3, 4}, {2, 2, 1});
+  return check_matmul(a, b, {2, 2, 1}, {2, 8, 32, 46});
+}
+
+static bool test_matmul_broadcast_batches() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4}, {2, 1, 1, 2});
+  Tensor b = Tensor::from_data({1, 0, 0, 1, 2, -1}, {1, 3, 2, 1});
+  return check_matmul(a, b, {2, 3, 1, 1}, {1, 2, 0, 3, 4, 2});
+}
+
+static bool test_matmul_singleton() {
+  return check_matmul(Tensor::full({1, 1}, -3), Tensor::full({1, 1}, 2),
+                      {1, 1}, {-6});
+}
+
+static bool test_matmul_outer_product() {
+  Tensor a = Tensor::from_data({2, -3}, {2, 1});
+  Tensor b = Tensor::from_data({4, 5}, {1, 2});
+  return check_matmul(a, b, {2, 2}, {8, 10, -12, -15});
+}
+
+static bool test_matmul_non_contiguous() {
+  Tensor a = Tensor::arange(6).reshape({3, 2}).transpose();
+  Tensor b = Tensor::arange(9).reshape({3, 3}).narrow(1, 1, 2);
+  return !a.is_contiguous() && !b.is_contiguous() &&
+         check_matmul(a, b, {2, 2}, {36, 42, 48, 57});
+}
+
+static bool rejects_matmul(const Tensor &a, const Tensor &b) {
+  try {
+    a.matmul(b);
+  } catch (const std::invalid_argument &) {
+    return true;
+  }
+  return false;
+}
+
+static bool test_matmul_mismatched_shapes() {
+  return rejects_matmul(Tensor({2, 3}), Tensor({4, 2})) &&
+         rejects_matmul(Tensor({2, 3, 4}), Tensor({3, 4, 2})) &&
+         rejects_matmul(Tensor({2}), Tensor({2, 2})) &&
+         rejects_matmul(Tensor({2, 2}), Tensor({2}));
 }
 
 // main
@@ -1120,7 +1179,14 @@ int main() {
       {"test_arithmetic", test_arithmetic},
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
-      {"test_matmul", test_matmul}};
+      {"test_matmul_2d_all_kernels", test_matmul_2d_all_kernels},
+      {"test_matmul_non_square", test_matmul_non_square},
+      {"test_matmul_batched", test_matmul_batched},
+      {"test_matmul_broadcast_batches", test_matmul_broadcast_batches},
+      {"test_matmul_singleton", test_matmul_singleton},
+      {"test_matmul_outer_product", test_matmul_outer_product},
+      {"test_matmul_non_contiguous", test_matmul_non_contiguous},
+      {"test_matmul_mismatched_shapes", test_matmul_mismatched_shapes}};
 
   int failures = 0;
   for (const Test &test : tests) {
