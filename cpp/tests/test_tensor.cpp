@@ -1158,6 +1158,21 @@ static bool test_global_argmax() {
          t.transpose().argmax().item() == 2;
 }
 
+static bool test_shape_product_overflow() {
+  const index_t large = index_t{1} << 32;
+  auto rejects = [](auto operation) {
+    try {
+      operation();
+    } catch (const std::overflow_error &) {
+      return true;
+    }
+    return false;
+  };
+  return rejects([&] { Tensor::zeros({large, large}); }) &&
+         rejects([&] { Tensor::ones({}).expand({large, large}); }) &&
+         rejects([&] { Tensor::zeros({0, large, large}); });
+}
+
 static bool test_large_numel() {
   return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
@@ -1278,6 +1293,7 @@ int main() {
       {"test_empty_blocked_matmul", test_empty_blocked_matmul},
       {"test_empty_slice_offset_overflow", test_empty_slice_offset_overflow},
       {"test_global_argmax", test_global_argmax},
+      {"test_shape_product_overflow", test_shape_product_overflow},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},

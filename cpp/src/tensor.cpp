@@ -15,6 +15,15 @@
 
 namespace cotorch {
 
+namespace {
+index_t checked_product(index_t a, index_t b) {
+  if (b != 0 && a > std::numeric_limits<index_t>::max() / b) {
+    throw std::overflow_error("shape product exceeds index range");
+  }
+  return a * b;
+}
+} // namespace
+
 // ---------- construction ----------
 Tensor::Tensor(std::vector<index_t> dims) {
   index_t size = numel(dims);
@@ -107,7 +116,7 @@ Tensor Tensor::unsqueeze(index_t dim) const {
 
   std::vector<index_t> new_stride = stride_;
   if (dim < ndim()) {
-    new_stride.insert(new_stride.begin() + dim, shape_[dim] * stride_[dim]);
+    new_stride.insert(new_stride.begin() + dim, checked_product(shape_[dim], stride_[dim]));
   } else {
     new_stride.insert(new_stride.begin() + dim, 1);
   }
@@ -213,11 +222,7 @@ Tensor Tensor::reshape(std::vector<index_t> new_shape) const {
 Tensor Tensor::flatten() const { return reshape({numel()}); }
 
 Tensor Tensor::expand(std::vector<index_t> new_shape) const {
-  if (std::any_of(new_shape.begin(), new_shape.end(),
-                  [](index_t dim) { return dim < 0; })) {
-    throw std::invalid_argument("expand: dimensions must be nonnegative");
-  }
-
+  numel(new_shape); // Validate dimensions and the logical element count.
   if (!(static_cast<index_t>(new_shape.size()) >= ndim())) {
     throw std::invalid_argument(
         "expand: new shape has " + std::to_string(new_shape.size()) +
@@ -267,7 +272,7 @@ index_t Tensor::numel(std::vector<index_t> dims) {
     if (dim < 0) {
       throw std::invalid_argument("dimensions must be nonnegative");
     }
-    size *= dim;
+    size = checked_product(size, dim);
   }
   return size;
 }
@@ -527,7 +532,7 @@ std::vector<index_t> Tensor::ideal_strides(std::vector<index_t> dims) {
   std::vector<index_t> ideal_stride = std::vector<index_t>(std::size(dims));
   ideal_stride[std::size(dims) - 1] = 1;
   for (index_t i = std::ssize(dims) - 2; i >= 0; i--) {
-    ideal_stride[i] = ideal_stride[i + 1] * dims[i + 1];
+    ideal_stride[i] = checked_product(ideal_stride[i + 1], dims[i + 1]);
   }
   return ideal_stride;
 }
