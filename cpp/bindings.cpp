@@ -23,11 +23,14 @@ Shape tuple_index(const py::tuple &idx) {
 }
 
 py::buffer_info export_buffer(Tensor &t) {
+  constexpr index_t max_elements =
+      std::numeric_limits<py::ssize_t>::max() / index_t(sizeof(float));
+  if (t.numel() > max_elements)
+    throw std::overflow_error("byte length exceeds buffer range");
   auto shape = t.shape();
   auto strides = t.stride();
   for (auto &stride : strides) {
-    if (stride >
-        std::numeric_limits<py::ssize_t>::max() / index_t(sizeof(float)))
+    if (stride > max_elements)
       throw std::overflow_error("byte stride exceeds buffer range");
     stride *= sizeof(float);
   }

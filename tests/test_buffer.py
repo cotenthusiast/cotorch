@@ -59,3 +59,10 @@ def test_buffer_shape(shape):
 def test_invalid_buffer(source):
     with pytest.raises(TypeError):
         ct.from_buffer(source)
+
+
+def test_buffer_size_must_fit_python():
+    t = ct.ones([1]).expand([2**61])
+    assert t.numel == 2**61
+    with pytest.raises(BufferError):
+        memoryview(t)
