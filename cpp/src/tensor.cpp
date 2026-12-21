@@ -377,6 +377,9 @@ Tensor Tensor::mean(int dim, bool keepdim) const {
   return sum(dim, keepdim) / shape_[dim];
 }
 Tensor Tensor::max() const {
+  if (numel() == 0) {
+    throw std::invalid_argument("max: cannot reduce an empty tensor");
+  }
   float max = (*this)(unravel(0));
   for (int i = 1; i < numel(); i++) {
     max = std::max(max, (*this)(unravel(i)));
@@ -385,6 +388,9 @@ Tensor Tensor::max() const {
 }
 Tensor Tensor::max(int dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
+  if (shape_[dim] == 0) {
+    throw std::invalid_argument("max: cannot reduce an empty dimension");
+  }
 
   std::vector<int> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
@@ -412,6 +418,9 @@ Tensor Tensor::max(int dim, bool keepdim) const {
 }
 Tensor Tensor::argmax(int dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
+  if (shape_[dim] == 0) {
+    throw std::invalid_argument("argmax: cannot reduce an empty dimension");
+  }
 
   std::vector<int> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);

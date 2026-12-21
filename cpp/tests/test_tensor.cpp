@@ -1022,6 +1022,22 @@ max(0): values 4, 5, 6
 argmax(1): values 2, 2
 */
 
+static bool test_max_empty_tensor() {
+  auto rejects_empty = [](auto reduce) {
+    try {
+      reduce();
+    } catch (const std::invalid_argument &) {
+      return true;
+    }
+    return false;
+  };
+  Tensor t = Tensor::zeros({2, 0});
+  return rejects_empty([&] { t.max(); }) &&
+         rejects_empty([&] { t.max(-1); }) &&
+         rejects_empty([&] { t.argmax(1, true); }) &&
+         t.max(0).numel() == 0 && t.argmax(0).numel() == 0;
+}
+
 static bool test_reductions() {
   Tensor t = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3});
 
@@ -1199,6 +1215,7 @@ int main() {
       {"test_arithmetic", test_arithmetic},
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
+      {"test_max_empty_tensor", test_max_empty_tensor},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
       {"test_matmul_empty_batch_broadcast", test_matmul_empty_batch_broadcast},
