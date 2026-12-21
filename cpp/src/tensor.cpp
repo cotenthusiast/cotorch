@@ -604,14 +604,14 @@ std::vector<int> Tensor::broadcast_shape(const std::vector<int> &a,
     int max = std::max(longer[i], shorter[i - offset]);
     int min = std::min(longer[i], shorter[i - offset]);
     if (min != max) {
-      if (min != 1) {
+      if (min != 1 && max != 1) {
         throw std::invalid_argument(
             "broadcast_shape: cannot broadcast dim " + std::to_string(i) +
             ": sizes " + std::to_string(longer[i]) + " and " +
             std::to_string(shorter[i - offset]) + " differ and neither is 1");
       }
     }
-    new_shape[i] = max;
+    new_shape[i] = (longer[i] == 1) ? shorter[i - offset] : longer[i];
   }
   for (int i = offset - 1; i >= 0; i--) {
     new_shape[i] = longer[i];
