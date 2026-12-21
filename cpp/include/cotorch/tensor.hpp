@@ -1,9 +1,17 @@
 #pragma once
 
+#include "cotorch/matmul.hpp"
 #include <iostream>
 #include <memory>
 #include <ostream>
+#include <string>
+#include <tuple>
+#include <unordered_map>
 #include <vector>
+namespace cotorch {
+
+using kernels::Kernel;
+using kernels::KernelOptions;
 
 class Tensor {
 public:
@@ -96,6 +104,10 @@ public:
 
   // --------- linear algebra ---------
   Tensor matmul(const Tensor &other) const;
+  // Same as matmul, but also returns per-phase timings in milliseconds.
+  std::tuple<Tensor, std::unordered_map<std::string, double>>
+  benchmark_matmul(const Tensor &other, Kernel kernel,
+                   const KernelOptions &opts = {}) const;
 
   // ---------- getters ----------
   std::vector<int> shape() const;
@@ -122,6 +134,7 @@ private:
   std::vector<int> ideal_strides() const;
   static std::vector<int> ideal_strides(std::vector<int> dims);
   std::vector<int> unravel(int pos) const;
+  static std::vector<int> unravel(int pos, const std::vector<int> &dims);
   int flat_index(std::vector<int> idx) const;
   int normalize_dim(int dim, int range) const;
   void print_recursive(std::ostream &os, std::vector<int> &idx) const;
@@ -132,9 +145,23 @@ private:
                                           const std::vector<int> &b);
   Tensor binary_op(const Tensor &other, float (*op)(float, float)) const;
   Tensor unary_op(float (*op)(float)) const;
+
+  // --------- matmul helpers -----
+
+  // one place to change when your benchmarks pick a winner
+  static constexpr cotorch::Kernel kDefaultKernel = cotorch::Kernel::IKJ;
+
+  static void validate_matmul(const Tensor &a, const Tensor &b);
+  static std::tuple<Tensor, Tensor, Tensor> prepare_matmul(const Tensor &a,
+                                                           const Tensor &b);
+  static void batch_loop(const Tensor &a, const Tensor &b, Tensor &x,
+                         Kernel kernel = kDefaultKernel,
+                         const KernelOptions &opts = {});
 };
 
 Tensor operator+(float value, const Tensor &t);
 Tensor operator-(float value, const Tensor &t);
 Tensor operator*(float value, const Tensor &t);
 Tensor operator/(float value, const Tensor &t);
+
+} // namespace cotorch

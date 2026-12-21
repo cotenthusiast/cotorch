@@ -1,7 +1,7 @@
 #include "cotorch/tensor.hpp"
-
+#include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <iostream>
 #include <memory>
 #include <ostream>
@@ -11,6 +11,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace cotorch {
 
 // ---------- construction ----------
 Tensor::Tensor(std::vector<int> dims) {
@@ -441,9 +443,35 @@ Tensor Tensor::argmax(int dim, bool keepdim) const {
 
 // ---------- linear algebra ----------
 
-Tensor Tensor::matmul(const Tensor & /*other*/) const {
-  // return Matmul::matmul((*this), other);
-  throw std::logic_error("matmul: not implemented yet");
+Tensor Tensor::matmul(const Tensor &b) const {
+  validate_matmul((*this), b);
+  auto [p, q, x] = prepare_matmul(*this, b);
+  batch_loop(p, q, x);
+
+  return x;
+}
+
+std::tuple<Tensor, std::unordered_map<std::string, double>>
+Tensor::benchmark_matmul(const Tensor &other, Kernel kernel,
+                         const KernelOptions &opts) const {
+  using clock = std::chrono::steady_clock;
+  using ms = std::chrono::duration<double, std::milli>;
+
+  std::unordered_map<std::string, double> times;
+
+  validate_matmul(*this, other);
+
+  auto start = clock::now();
+  auto [p, q, x] = prepare_matmul(*this, other);
+  auto end = clock::now();
+  times["prepare"] = ms(end - start).count();
+
+  start = clock::now();
+  batch_loop(p, q, x, kernel, opts);
+  end = clock::now();
+  times["kernel"] = ms(end - start).count();
+
+  return {x, times};
 }
 
 // ---------- getters ----------
@@ -478,6 +506,17 @@ std::vector<int> Tensor::ideal_strides(std::vector<int> dims) {
 std::vector<int> Tensor::unravel(int pos) const {
   std::vector<int> idx = std::vector<int>(std::size(stride_));
   std::vector<int> ideal = ideal_strides();
+  for (std::size_t i = 0; i < std::size(ideal); i++) {
+    idx[i] = pos / ideal[i];
+    pos %= ideal[i];
+  }
+
+  return idx;
+}
+
+std::vector<int> Tensor::unravel(int pos, const std::vector<int> &dims) {
+  std::vector<int> idx = std::vector<int>(std::size(dims));
+  std::vector<int> ideal = ideal_strides(dims);
   for (std::size_t i = 0; i < std::size(ideal); i++) {
     idx[i] = pos / ideal[i];
     pos %= ideal[i];
@@ -614,3 +653,90 @@ Tensor operator-(float value, const Tensor &t) {
 Tensor operator/(float value, const Tensor &t) {
   return Tensor::full({}, value) / t;
 }
+
+// --------- matmul helpers -----
+
+void Tensor::validate_matmul(const Tensor &a, const Tensor &b) {
+  if (a.ndim() < 2 || b.ndim() < 2) {
+    throw std::invalid_argument(
+        "matmul: both tensors need at least 2 dimensions (got " +
+        std::to_string(a.ndim()) + "D and " + std::to_string(b.ndim()) + "D)");
+  }
+  const int a_inner = a.shape()[a.ndim() - 1];
+  const int b_inner = b.shape()[b.ndim() - 2];
+  if (a_inner != b_inner) {
+    throw std::invalid_argument(
+        "matmul: inner dimensions don't match (a's last dim is " +
+        std::to_string(a_inner) + ", b's second-to-last is " +
+        std::to_string(b_inner) + ")");
+  }
+}
+
+std::tuple<Tensor, Tensor, Tensor> Tensor::prepare_matmul(const Tensor &a,
+                                                          const Tensor &b) {
+  Tensor p = a.contiguous();
+  Tensor q = b.contiguous();
+
+  std::vector<int> a_shape = a.shape();
+  std::vector<int> b_shape = b.shape();
+
+  std::vector<int> a_batch(a_shape.begin(), a_shape.end() - 2);
+  std::vector<int> b_batch(b_shape.begin(), b_shape.end() - 2);
+
+  std::vector<int> common_batch = broadcast_shape(a_batch, b_batch);
+
+  std::vector<int> a_target = common_batch;
+  std::vector<int> b_target = common_batch;
+
+  a_target.push_back(a.shape()[a.ndim() - 2]);
+  a_target.push_back(a.shape()[a.ndim() - 1]);
+
+  b_target.push_back(b.shape()[b.ndim() - 2]);
+  b_target.push_back(b.shape()[b.ndim() - 1]);
+
+  p = p.expand(a_target);
+  q = q.expand(b_target);
+
+  std::vector<int> x_shape = common_batch;
+
+  x_shape.push_back(a.shape()[a.ndim() - 2]);
+  x_shape.push_back(b.shape()[b.ndim() - 1]);
+
+  cotorch::Tensor x = zeros(x_shape);
+
+  return std::tuple(p, q, x);
+}
+
+void Tensor::batch_loop(const Tensor &a, const Tensor &b, Tensor &x,
+                        Kernel kernel, const KernelOptions &opts) {
+  kernels::KernelFn fn = kernels::internal::resolve(kernel);
+
+  std::vector<int> tmp = a.shape();
+  std::vector<int> batch(tmp.begin(), tmp.end() - 2);
+
+  std::vector<int> a_strides = a.stride();
+  std::vector<int> b_strides = b.stride();
+
+  float *a_base = a.memory_->data() + a.offset_;
+  float *b_base = b.memory_->data() + b.offset_;
+  float *x_base = x.memory_->data();
+
+  int M = a.shape()[a.ndim() - 2];
+  int N = b.shape()[b.ndim() - 1];
+  int K = a.shape()[a.ndim() - 1];
+  int batch_ndim = int(std::size(batch));
+
+  int num_batches = a.numel(batch);
+  for (int i = 0; i < num_batches; i++) {
+    std::vector<int> idx = unravel(i, batch);
+    int a_off = 0, b_off = 0;
+    for (int d = 0; d < batch_ndim; d++) {
+      a_off += idx[d] * a_strides[d];
+      b_off += idx[d] * b_strides[d];
+    }
+
+    fn(a_base + a_off, b_base + b_off, x_base + i * M * N, M, K, N, opts);
+  }
+}
+
+} // namespace cotorch
