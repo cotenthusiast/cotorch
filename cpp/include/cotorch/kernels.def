@@ -3,10 +3,6 @@
 //
 //   COTORCH_KERNEL(EnumName, function)
 //
-// Every function has the same signature:
-//   void function(const Matrix &a, const Matrix &b, Matrix &x,
-//                 const KernelOptions &opts);
-//
 // This file is included several times with different definitions of
 // COTORCH_KERNEL to generate the Kernel enum, the dispatch switch and the
 // Python bindings, so it has no include guard.

@@ -5,16 +5,21 @@
 #include <cstdio>
 #include <exception>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
 #include "cotorch/tensor.hpp"
 
+using cotorch::index_t;
+using cotorch::Kernel;
+using cotorch::Tensor;
+
 // 0. Helpers
 
 static bool check_value(Tensor t, float value) {
   Tensor flattened = t.flatten();
-  for (int i = 0; i < flattened.numel(); i++) {
+  for (index_t i = 0; i < flattened.numel(); i++) {
     if (flattened({i}) != value) {
       return false;
     }
@@ -26,10 +31,10 @@ static bool check_zeros(Tensor t) { return check_value(t, 0); }
 
 static bool check_values(Tensor t, std::vector<float> expected) {
   Tensor flattened = t.flatten();
-  if (flattened.numel() != static_cast<int>(expected.size())) {
+  if (flattened.numel() != static_cast<index_t>(expected.size())) {
     return false;
   }
-  for (int i = 0; i < flattened.numel(); i++) {
+  for (index_t i = 0; i < flattened.numel(); i++) {
     if (flattened({i}) != expected[i]) {
       return false;
     }
@@ -49,8 +54,8 @@ every element is 0
 */
 
 static bool test_construction() {
-  std::vector<int> expected_shape = {2, 3};
-  std::vector<int> expected_stride = {3, 1};
+  std::vector<index_t> expected_shape = {2, 3};
+  std::vector<index_t> expected_stride = {3, 1};
   Tensor t = Tensor({2, 3});
   if (t.numel() != 6) {
     return false;
@@ -82,8 +87,8 @@ from_data({1, 2, 3, 4, 5, 6}, {2, 3}): t({0, 0}) == 1, t({0, 2}) == 3, t({1, 0})
 try/catch, and fail if nothing was thrown)
 */
 static bool test_factories() {
-  std::vector<int> shape = {2, 3};
-  std::vector<int> arange_shape = {5};
+  std::vector<index_t> shape = {2, 3};
+  std::vector<index_t> arange_shape = {5};
   Tensor zeros = Tensor::zeros(shape);
   Tensor ones = Tensor::ones(shape);
   Tensor full = Tensor::full(shape, 2.5f);
@@ -99,7 +104,7 @@ static bool test_factories() {
   if (!(check_value(full, 2.5f))) {
     return false;
   }
-  for (int i = 0; i < 5; i++) {
+  for (index_t i = 0; i < 5; i++) {
     if (arange({i}) != i) {
       return false;
     }
@@ -107,8 +112,8 @@ static bool test_factories() {
   if (arange.shape() != arange_shape) {
     return false;
   }
-  for (int i = 0; i < 2; i++) {
-    for (int j = 0; j < 3; j++) {
+  for (index_t i = 0; i < 2; i++) {
+    for (index_t j = 0; j < 3; j++) {
       if (from_data({i, j}) != (i * 3 + j + 1)) {
         return false;
       }
@@ -138,8 +143,8 @@ static bool test_element_access() {
   if (t({1, 2}) != 5) {
     return false;
   }
-  for (int i = 0; i < 2; i++) {
-    for (int j = 0; j < 3; j++) {
+  for (index_t i = 0; i < 2; i++) {
+    for (index_t j = 0; j < 3; j++) {
       if (!(i == 1 && j == 2) && t({i, j}) != 0) {
         return false;
       }
@@ -157,8 +162,8 @@ transpose() with the defaults gives the same shape and strides as transpose(0,
 then check the original at {1, 2} has the same value
 */
 static bool test_transposition() {
-  std::vector<int> expected_shape = {3, 2};
-  std::vector<int> expected_stride = {1, 3};
+  std::vector<index_t> expected_shape = {3, 2};
+  std::vector<index_t> expected_stride = {1, 3};
 
   Tensor t = Tensor({2, 3});
   Tensor transposed = t.transpose();
@@ -199,12 +204,12 @@ static bool test_contiguous() {
   if (!contiguous.is_contiguous()) {
     return false;
   }
-  if (contiguous.stride() != std::vector<int>{2, 1}) {
+  if (contiguous.stride() != std::vector<index_t>{2, 1}) {
     return false;
   }
 
-  for (int i = 0; i < 3; i++) {
-    for (int j = 0; j < 2; j++) {
+  for (index_t i = 0; i < 3; i++) {
+    for (index_t j = 0; j < 2; j++) {
       if (contiguous({i, j}) != new_order[i * 2 + j]) {
         return false;
       }
@@ -251,9 +256,10 @@ different seeds give different values (rand and randn)
 rand({.}, 2, 5): every value in [2, 5)
 randn on 10,000 elements: mean within 0.1 of 0
 */
-static bool same_values(const Tensor &a, const Tensor &b, int rows, int cols) {
-  for (int i = 0; i < rows; i++) {
-    for (int j = 0; j < cols; j++) {
+static bool same_values(const Tensor &a, const Tensor &b, index_t rows,
+                        index_t cols) {
+  for (index_t i = 0; i < rows; i++) {
+    for (index_t j = 0; j < cols; j++) {
       if (a({i, j}) != b({i, j})) {
         return false;
       }
@@ -295,8 +301,8 @@ static bool test_random_different_seed() {
 static bool test_rand_range() {
   Tensor::manual_seed(0);
   Tensor t = Tensor::rand({100, 100}, 2.0f, 5.0f);
-  for (int i = 0; i < 100; i++) {
-    for (int j = 0; j < 100; j++) {
+  for (index_t i = 0; i < 100; i++) {
+    for (index_t j = 0; j < 100; j++) {
       float v = t({i, j});
       if (v < 2.0f || v >= 5.0f) {
         return false;
@@ -310,8 +316,8 @@ static bool test_randn_mean() {
   Tensor::manual_seed(0);
   Tensor t = Tensor::randn({100, 100});
   double sum = 0.0;
-  for (int i = 0; i < 100; i++) {
-    for (int j = 0; j < 100; j++) {
+  for (index_t i = 0; i < 100; i++) {
+    for (index_t j = 0; j < 100; j++) {
       sum += t({i, j});
     }
   }
@@ -333,10 +339,10 @@ unsqueeze(5) on a 2-D tensor throws
 */
 
 static bool test_squeeze_unsqueeze() {
-  std::vector<int> shape = {2, 3};
-  std::vector<int> expected_strides = {3, 1};
-  std::vector<int> unsqueeze_shape_positive_dim = {1, 2, 3};
-  std::vector<int> unsqueeze_shape_negative_dim = {2, 3, 1};
+  std::vector<index_t> shape = {2, 3};
+  std::vector<index_t> expected_strides = {3, 1};
+  std::vector<index_t> unsqueeze_shape_positive_dim = {1, 2, 3};
+  std::vector<index_t> unsqueeze_shape_negative_dim = {2, 3, 1};
 
   // {2, 3} unsqueeze(0): shape {1, 2, 3}
   Tensor t = Tensor::ones(shape);
@@ -365,7 +371,7 @@ static bool test_squeeze_unsqueeze() {
   }
 
   // {1, 2, 1, 3} squeeze(): shape {2, 3}
-  std::vector<int> shape2 = {1, 2, 1, 3};
+  std::vector<index_t> shape2 = {1, 2, 1, 3};
   Tensor t2 = Tensor::ones(shape2);
   Tensor all_removed = t2.squeeze();
   if (all_removed.shape() != shape) {
@@ -396,13 +402,13 @@ shared memory: write through the narrowed tensor, see it in the original
 static bool test_narrow() {
   std::vector<float> base_values = {0.0, 1.0, 2.0, 3.0, 4.0,  5.0,
                                     6.0, 7.0, 8.0, 9.0, 10.0, 11.0};
-  std::vector<int> base_shape = {3, 4};
+  std::vector<index_t> base_shape = {3, 4};
   Tensor base_tensor = Tensor::from_data(base_values, base_shape);
 
   // narrow(0, 1, 2): shape {2, 4}, offset 4, values 4..11
 
   std::vector<float> expected_values_1 = {4, 5, 6, 7, 8, 9, 10, 11};
-  std::vector<int> expected_shape_1 = {2, 4};
+  std::vector<index_t> expected_shape_1 = {2, 4};
 
   Tensor n1 = base_tensor.narrow(0, 1, 2);
 
@@ -414,7 +420,7 @@ static bool test_narrow() {
   // narrow(1, 1, 2): shape {3, 2}, values {1,2},{5,6},{9,10}
 
   std::vector<float> expected_values_2 = {1, 2, 5, 6, 9, 10};
-  std::vector<int> expected_shape_2 = {3, 2};
+  std::vector<index_t> expected_shape_2 = {3, 2};
 
   Tensor n2 = base_tensor.narrow(1, 1, 2);
 
@@ -456,7 +462,7 @@ select on a 1-D tensor gives a 0-D tensor (ndim 0, numel 1, readable with {})
 static bool test_select() {
 
   std::vector<float> base_values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-  std::vector<int> base_shape = {3, 4};
+  std::vector<index_t> base_shape = {3, 4};
 
   Tensor base_tensor = Tensor::from_data(base_values, base_shape);
 
@@ -465,7 +471,7 @@ static bool test_select() {
   Tensor s1 = base_tensor.select(0, 1);
 
   std::vector<float> expected_values_1 = {4, 5, 6, 7};
-  std::vector<int> expected_shape_1 = {4};
+  std::vector<index_t> expected_shape_1 = {4};
 
   if (!(check_values(s1, expected_values_1) &&
         s1.shape() == expected_shape_1)) {
@@ -477,8 +483,8 @@ static bool test_select() {
   Tensor s2 = base_tensor.select(1, 2);
 
   std::vector<float> expected_values_2 = {2, 6, 10};
-  std::vector<int> expected_shape_2 = {3};
-  std::vector<int> expected_strides_2 = {4};
+  std::vector<index_t> expected_shape_2 = {3};
+  std::vector<index_t> expected_strides_2 = {4};
 
   if (!(check_values(s2, expected_values_2) && s2.shape() == expected_shape_2 &&
         s2.stride() == expected_strides_2)) {
@@ -535,8 +541,8 @@ static bool test_permute() {
 
   Tensor p1 = base_tensor.permute({2, 0, 1});
 
-  std::vector<int> expected_shape_1 = {4, 2, 3};
-  std::vector<int> expected_strides_1 = {1, 12, 4};
+  std::vector<index_t> expected_shape_1 = {4, 2, 3};
+  std::vector<index_t> expected_strides_1 = {1, 12, 4};
 
   if (!(p1.shape() == expected_shape_1 && p1.stride() == expected_strides_1)) {
     return false;
@@ -592,8 +598,8 @@ static bool test_view() {
 
   Tensor viewed = base_tensor.view({3, 2});
 
-  std::vector<int> expected_shape = {3, 2};
-  std::vector<int> expected_strides = {2, 1};
+  std::vector<index_t> expected_shape = {3, 2};
+  std::vector<index_t> expected_strides = {2, 1};
   std::vector<float> expected_values = {1, 2, 3, 4, 5, 6};
 
   if (!(viewed.shape() == expected_shape &&
@@ -667,7 +673,7 @@ static bool test_flatten() {
 
   Tensor flattened = base_tensor.flatten();
 
-  std::vector<int> expected_shape = {6};
+  std::vector<index_t> expected_shape = {6};
   std::vector<float> expected_values = {1, 2, 3, 4, 5, 6};
 
   if (!(flattened.shape() == expected_shape &&
@@ -699,8 +705,8 @@ static bool test_expand() {
 
   Tensor expanded = bias.expand({4, 3});
 
-  std::vector<int> expected_shape = {4, 3};
-  std::vector<int> expected_strides = {0, 1};
+  std::vector<index_t> expected_shape = {4, 3};
+  std::vector<index_t> expected_strides = {0, 1};
   std::vector<float> expected_values = {1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3};
 
   if (!(expanded.shape() == expected_shape &&
@@ -719,7 +725,7 @@ static bool test_expand() {
   // tensor
 
   bias({1}) = 99;
-  for (int i = 0; i < 4; i++) {
+  for (index_t i = 0; i < 4; i++) {
     if (expanded({i, 1}) != 99) {
       return false;
     }
@@ -730,7 +736,7 @@ static bool test_expand() {
   Tensor column = Tensor::from_data({1, 2, 3, 4}, {4, 1});
   Tensor expanded_column = column.expand({4, 10});
 
-  std::vector<int> expected_strides_column = {1, 0};
+  std::vector<index_t> expected_strides_column = {1, 0};
 
   if (!(expanded_column.stride() == expected_strides_column &&
         expanded_column({2, 7}) == 3)) {
@@ -844,7 +850,7 @@ static bool test_item() {
 */
 
 static bool test_broadcasting() {
-  std::vector<int> expected_shape = {4, 3};
+  std::vector<index_t> expected_shape = {4, 3};
   std::vector<float> base_values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
   Tensor base_tensor = Tensor::from_data(base_values, expected_shape);
   Tensor bias = Tensor::from_data({1, 2, 3}, {3});
@@ -870,7 +876,7 @@ static bool test_broadcasting() {
   // {4, 1} + {1, 5}: shape {4, 5} and values
   Tensor row = Tensor::from_data({10, 20, 30, 40, 50}, {1, 5});
   Tensor added_row = column.add(row);
-  std::vector<int> expected_row_shape = {4, 5};
+  std::vector<index_t> expected_row_shape = {4, 5};
   std::vector<float> expected_row = {11, 21, 31, 41, 51, 12, 22, 32, 42, 52,
                                      13, 23, 33, 43, 53, 14, 24, 34, 44, 54};
   if (!(added_row.shape() == expected_row_shape &&
@@ -1019,6 +1025,23 @@ max(0): values 4, 5, 6
 argmax(1): values 2, 2
 */
 
+static bool test_max_empty_tensor() {
+  auto rejects_empty = [](auto reduce) {
+    try {
+      reduce();
+    } catch (const std::invalid_argument &) {
+      return true;
+    }
+    return false;
+  };
+  Tensor t = Tensor::zeros({2, 0});
+  return rejects_empty([&] { t.max(); }) &&
+         rejects_empty([&] { t.argmax(); }) &&
+         rejects_empty([&] { t.max(-1); }) &&
+         rejects_empty([&] { t.argmax(1, true); }) &&
+         t.max(0).numel() == 0 && t.argmax(0).numel() == 0;
+}
+
 static bool test_reductions() {
   Tensor t = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3});
 
@@ -1040,7 +1063,7 @@ static bool test_reductions() {
   }
 
   // sum(1, true): shape {2, 1}
-  std::vector<int> expected_shape = {2, 1};
+  std::vector<index_t> expected_shape = {2, 1};
   if (t.sum(1, true).shape() != expected_shape) {
     return false;
   }
@@ -1066,26 +1089,170 @@ static bool test_reductions() {
   return check_values(t.argmax(1), expected_argmax);
 }
 
-/*
-19. matmul
+// 19. matmul
 
-matmul on compatible shapes throws std::logic_error
-*/
-
-static bool test_matmul() {
-  Tensor a = Tensor::ones({2, 3});
-  Tensor b = Tensor::ones({3, 2});
-
-  // matmul on compatible shapes throws std::logic_error
-  try {
-    a.matmul(b);
-    return false;
-  } catch (const std::logic_error &e) {
-  } catch (const std::exception &e) {
+static bool check_matmul(const Tensor &a, const Tensor &b,
+                         const std::vector<index_t> &shape,
+                         const std::vector<float> &values) {
+  auto matches = [&](const Tensor &result) {
+    return result.shape() == shape && check_values(result, values);
+  };
+  if (!matches(a.matmul(b))) {
     return false;
   }
-
+  for (Kernel kernel : {Kernel::Naive, Kernel::IKJ, Kernel::Blocked}) {
+    auto [result, timings] = a.benchmark_matmul(b, kernel);
+    if (!matches(result)) {
+      return false;
+    }
+  }
   return true;
+}
+
+static bool test_narrow_large_length() {
+  try {
+    Tensor::zeros({2}).narrow(0, 1, std::numeric_limits<index_t>::max());
+  } catch (const std::out_of_range &) {
+    return true;
+  }
+  return false;
+}
+
+static bool test_negative_dimensions() {
+  try {
+    Tensor::zeros({-2, -3});
+    return false;
+  } catch (const std::invalid_argument &) {
+  }
+  try {
+    Tensor::ones({1}).expand({-1});
+  } catch (const std::invalid_argument &) {
+    return true;
+  }
+  return false;
+}
+
+static bool test_empty_blocked_matmul() {
+  const auto limit = std::numeric_limits<index_t>::max();
+  Tensor a = Tensor::zeros({limit, 0});
+  Tensor b = Tensor::zeros({0, 0});
+  auto [result, times] =
+      a.benchmark_matmul(b, Kernel::Blocked, {.block_size = limit - 1});
+  return result.shape() == std::vector<index_t>{limit, 0};
+}
+
+static bool test_empty_slice_offset_overflow() {
+  const auto limit = std::numeric_limits<index_t>::max();
+  Tensor t = Tensor::zeros({0, limit, 1}).narrow(1, limit, 0);
+  try {
+    t.narrow(2, 1, 0);
+  } catch (const std::overflow_error &) {
+    return true;
+  }
+  return false;
+}
+
+static bool test_global_argmax() {
+  Tensor t = Tensor::from_data({1, 9, 9, 2, 3, 4}, {2, 3});
+  return t.argmax().ndim() == 0 && t.argmax().item() == 1 &&
+         t.transpose().argmax().item() == 2;
+}
+
+static bool test_shape_product_overflow() {
+  const index_t large = index_t{1} << 32;
+  auto rejects = [](auto operation) {
+    try {
+      operation();
+    } catch (const std::overflow_error &) {
+      return true;
+    }
+    return false;
+  };
+  return rejects([&] { Tensor::zeros({large, large}); }) &&
+         rejects([&] { Tensor::ones({}).expand({large, large}); }) &&
+         rejects([&] { Tensor::zeros({0, large, large}); });
+}
+
+static bool test_large_numel() {
+  return Tensor::numel({100000, 100000}) == 10000000000LL;
+}
+
+static bool test_contiguous_shares_storage() {
+  Tensor a = Tensor::zeros({2, 1, 3});
+  Tensor b = a.contiguous();
+  b({1, 0, 2}) = 7;
+  return a({1, 0, 2}) == 7 && Tensor::zeros({0, 3}).is_contiguous();
+}
+
+static bool test_matmul_contiguous_offsets() {
+  Tensor a = Tensor::arange(6).reshape({3, 2}).narrow(0, 1, 2);
+  Tensor b = Tensor::arange(8).reshape({2, 2, 2}).select(0, 1);
+  return a.is_contiguous() && a.offset() == 2 && b.is_contiguous() &&
+         b.offset() == 4 && check_matmul(a, b, {2, 2}, {26, 31, 46, 55});
+}
+
+static bool test_matmul_empty_batch_broadcast() {
+  Tensor a = Tensor::zeros({0, 2, 3});
+  Tensor b = Tensor::ones({1, 3, 4});
+  return check_matmul(a, b, {0, 2, 4}, {});
+}
+
+static bool test_matmul_2d_all_kernels() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4}, {2, 2});
+  Tensor b = Tensor::from_data({5, 6, 7, 8}, {2, 2});
+  return check_matmul(a, b, {2, 2}, {19, 22, 43, 50});
+}
+
+static bool test_matmul_non_square() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3});
+  Tensor b = Tensor::arange(12).reshape({3, 4});
+  return check_matmul(a, b, {2, 4}, {32, 38, 44, 50, 68, 83, 98, 113});
+}
+
+static bool test_matmul_batched() {
+  Tensor a = Tensor::arange(8).reshape({2, 2, 2});
+  Tensor b = Tensor::from_data({1, 2, 3, 4}, {2, 2, 1});
+  return check_matmul(a, b, {2, 2, 1}, {2, 8, 32, 46});
+}
+
+static bool test_matmul_broadcast_batches() {
+  Tensor a = Tensor::from_data({1, 2, 3, 4}, {2, 1, 1, 2});
+  Tensor b = Tensor::from_data({1, 0, 0, 1, 2, -1}, {1, 3, 2, 1});
+  return check_matmul(a, b, {2, 3, 1, 1}, {1, 2, 0, 3, 4, 2});
+}
+
+static bool test_matmul_singleton() {
+  return check_matmul(Tensor::full({1, 1}, -3), Tensor::full({1, 1}, 2),
+                      {1, 1}, {-6});
+}
+
+static bool test_matmul_outer_product() {
+  Tensor a = Tensor::from_data({2, -3}, {2, 1});
+  Tensor b = Tensor::from_data({4, 5}, {1, 2});
+  return check_matmul(a, b, {2, 2}, {8, 10, -12, -15});
+}
+
+static bool test_matmul_non_contiguous() {
+  Tensor a = Tensor::arange(6).reshape({3, 2}).transpose();
+  Tensor b = Tensor::arange(9).reshape({3, 3}).narrow(1, 1, 2);
+  return !a.is_contiguous() && !b.is_contiguous() &&
+         check_matmul(a, b, {2, 2}, {36, 42, 48, 57});
+}
+
+static bool rejects_matmul(const Tensor &a, const Tensor &b) {
+  try {
+    a.matmul(b);
+  } catch (const std::invalid_argument &) {
+    return true;
+  }
+  return false;
+}
+
+static bool test_matmul_mismatched_shapes() {
+  return rejects_matmul(Tensor({2, 3}), Tensor({4, 2})) &&
+         rejects_matmul(Tensor({2, 3, 4}), Tensor({3, 4, 2})) &&
+         rejects_matmul(Tensor({2}), Tensor({2, 2})) &&
+         rejects_matmul(Tensor({2, 2}), Tensor({2}));
 }
 
 // main
@@ -1120,7 +1287,25 @@ int main() {
       {"test_arithmetic", test_arithmetic},
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
-      {"test_matmul", test_matmul}};
+      {"test_max_empty_tensor", test_max_empty_tensor},
+      {"test_narrow_large_length", test_narrow_large_length},
+      {"test_negative_dimensions", test_negative_dimensions},
+      {"test_empty_blocked_matmul", test_empty_blocked_matmul},
+      {"test_empty_slice_offset_overflow", test_empty_slice_offset_overflow},
+      {"test_global_argmax", test_global_argmax},
+      {"test_shape_product_overflow", test_shape_product_overflow},
+      {"test_large_numel", test_large_numel},
+      {"test_contiguous_shares_storage", test_contiguous_shares_storage},
+      {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
+      {"test_matmul_empty_batch_broadcast", test_matmul_empty_batch_broadcast},
+      {"test_matmul_2d_all_kernels", test_matmul_2d_all_kernels},
+      {"test_matmul_non_square", test_matmul_non_square},
+      {"test_matmul_batched", test_matmul_batched},
+      {"test_matmul_broadcast_batches", test_matmul_broadcast_batches},
+      {"test_matmul_singleton", test_matmul_singleton},
+      {"test_matmul_outer_product", test_matmul_outer_product},
+      {"test_matmul_non_contiguous", test_matmul_non_contiguous},
+      {"test_matmul_mismatched_shapes", test_matmul_mismatched_shapes}};
 
   int failures = 0;
   for (const Test &test : tests) {
