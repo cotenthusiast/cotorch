@@ -5,8 +5,8 @@ import platform
 import sys
 import time
 from datetime import datetime
-from functools import partial
 from pathlib import Path
+from statistics import median
 
 import numpy as np
 
@@ -26,14 +26,18 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="Benchmark Tool",
         description="Benchmark harness to measure matmul performance",
+        epilog="The native kernel phase includes batch-loop overhead.",
     )
     parser.add_argument("-n", "--iterations", type=int, required=True)
     parser.add_argument("-m", "--matrix_size", type=int, required=True)
+    parser.add_argument("--warmups", default=3, type=int)
     parser.add_argument("-s", "--seed", default=42, type=int)
     parser.add_argument("-f", "--path", type=Path, help="Subfolder inside benchmarks")
     parser.add_argument("-k", "--kernel", choices=KERNELS.keys(), required=True)
     args = parser.parse_args(argv)
 
+    if args.warmups < 0:
+        parser.error("warmups must be nonnegative")
     if args.iterations <= 0:
         parser.error("iterations must be positive")
     if args.matrix_size <= 0:
@@ -69,19 +73,25 @@ def read_file(path: Path) -> str | None:
         return None
 
 
-def pinned_cpu() -> int:
+def pinned_cpu() -> int | None:
+    if not hasattr(os, "sched_getaffinity"):
+        return None
     # With `taskset -c N` the affinity set is {N}; otherwise this is the lowest core.
     return min(os.sched_getaffinity(0))
 
 
-def cpu_freq_mhz(cpu: int) -> float | None:
+def cpu_freq_mhz(cpu: int | None) -> float | None:
+    if cpu is None:
+        return None
     if psutil is not None:
-        return psutil.cpu_freq(percpu=True)[cpu].current
+        frequencies = psutil.cpu_freq(percpu=True)
+        if frequencies and cpu < len(frequencies):
+            return frequencies[cpu].current
     khz = read_file(CPU_SYSFS / f"cpu{cpu}/cpufreq/scaling_cur_freq")
     return None if khz is None else int(khz) / 1000
 
 
-def cpu_metadata(cpu: int) -> dict[str, int | str | bool | None]:
+def cpu_metadata(cpu: int | None) -> dict[str, int | str | bool | None]:
     cpuinfo = (read_file(Path("/proc/cpuinfo")) or "").splitlines()
     model = next(
         (
@@ -102,46 +112,39 @@ def cpu_metadata(cpu: int) -> dict[str, int | str | bool | None]:
     }
 
 
-def run_cotorch(m1, m2, kernel):
-    return cotorch.benchmark_matmul(m1.tolist(), m2.tolist(), kernel)
-
-
-def run_numpy(m1, m2):
-    t0 = time.perf_counter()
-    c = m1 @ m2
-    t = time.perf_counter() - t0
-    return c, {"allocation": None, "initialization": None, "multiplication": t * 1000}
-
-
-# Every registered C++ kernel (lower-cased enum name), plus the NumPy baseline.
-KERNELS = {
-    name.lower(): partial(run_cotorch, kernel=kernel)
-    for name, kernel in cotorch.Kernel.__members__.items()
-} | {"numpy": run_numpy}
-
-# Options each kernel runs with. Kernels not listed here take none.
-KERNEL_OPTIONS = {"blocked": {"block_size": cotorch._core.DEFAULT_BLOCK_SIZE}}
+KERNELS = {name.lower(): kernel for name, kernel in cotorch.Kernel.__members__.items()}
+KERNELS["numpy"] = None
+KERNEL_OPTIONS = {"blocked": {"block_size": cotorch.DEFAULT_BLOCK_SIZE}}
 
 
 def run_benchmark(
-    kernel, n: int, m1: np.ndarray, m2: np.ndarray, cpu: int
-) -> list[dict[str, float]]:
+    kernel, n: int, warmups: int, m1: np.ndarray, m2: np.ndarray, cpu: int | None
+) -> list[dict[str, float | None]]:
     reference = m1 @ m2
+    if kernel is not None:
+        a, b = cotorch.from_buffer(m1), cotorch.from_buffer(m2)
+
     results = []
-    for _ in range(n):
-        freq_before = cpu_freq_mhz(cpu)
-        result = kernel(m1, m2)
-        freq_after = cpu_freq_mhz(cpu)
-        if not np.allclose(np.array(result[0]), reference, rtol=1e-4, atol=1e-6):
+    for i in range(-warmups, n):
+        freq_before = cpu_freq_mhz(cpu) if i >= 0 else None
+        if kernel is None:
+            start = time.perf_counter()
+            result = m1 @ m2
+            timing = {"prepare": None, "kernel": (time.perf_counter() - start) * 1000}
+        else:
+            result, timing = cotorch.benchmark_matmul(a, b, kernel)
+        freq_after = cpu_freq_mhz(cpu) if i >= 0 else None
+        if not np.allclose(np.asarray(result), reference, rtol=1e-4, atol=1e-6):
             raise ValueError("Matmul output is incorrect")
-        results.append(
-            result[1] | {"freq_before_mhz": freq_before, "freq_after_mhz": freq_after}
-        )
+        if i >= 0:
+            results.append(
+                timing | {"freq_before_mhz": freq_before, "freq_after_mhz": freq_after}
+            )
     return results
 
 
 def write_results(
-    path: Path, metadata: dict[str, int | str | dict], timings: list[dict[str, float]]
+    path: Path, metadata: dict, timings: list[dict[str, float | None]]
 ) -> None:
     file = path / f"run_{metadata['timestamp']}.json"
     with open(file, "w") as f:
@@ -154,6 +157,13 @@ def main():
     args = parse_args()
     cpu = pinned_cpu()
     metadata = {
+        "schema_version": 2,
+        "kernel_scope": (
+            "numpy matmul including allocation"
+            if args.kernel == "numpy"
+            else "native kernel including batch-loop overhead"
+        ),
+        "warmups": args.warmups,
         "kernel": args.kernel,
         "kernel_options": KERNEL_OPTIONS.get(args.kernel, {}),
         "matrix_size": args.matrix_size,
@@ -163,7 +173,7 @@ def main():
         "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
         "cpu": cpu_metadata(cpu),
     }
-    if metadata["cpu"]["governor"] != "performance":
+    if metadata["cpu"]["governor"] not in (None, "performance"):
         print(
             f"warning: CPU {cpu} governor is {metadata['cpu']['governor']!r}, "
             "not 'performance'; timings may be noisy",
@@ -171,7 +181,14 @@ def main():
         )
     m1, m2 = make_inputs(metadata["matrix_size"], metadata["seed"])
     path = resolve_results_dir(args.path)
-    timings = run_benchmark(KERNELS[args.kernel], metadata["iterations"], m1, m2, cpu)
+    timings = run_benchmark(
+        KERNELS[args.kernel], args.iterations, args.warmups, m1, m2, cpu
+    )
+    kernel_ms = median(row["kernel"] for row in timings)
+    metadata["median_kernel_ms"] = kernel_ms
+    metadata["gflops"] = (
+        2 * args.matrix_size**3 / (kernel_ms * 1e6) if kernel_ms else None
+    )
     write_results(path, metadata, timings)
 
 
