@@ -30,7 +30,9 @@ def test_expanded_export_aliases_rows():
     assert a[0, 2] == 12
 
 
-@pytest.mark.parametrize("dtype", ["float32", ">f8", "int16", "uint64", "float16"])
+@pytest.mark.parametrize(
+    "dtype", ["float32", ">f8", "int16", "uint64", "float16", np.longdouble]
+)
 def test_copy_strided_buffer(dtype):
     source = np.arange(12).astype(dtype).reshape(3, 4).T[::-1]
     t = ct.from_buffer(source)

@@ -55,6 +55,18 @@ Tensor from_buffer(py::buffer source) {
     return result;
   }
 
+  // Native long double has no corresponding Python struct format.
+  if ((format == "g" || format == "@g") &&
+      buffer->itemsize == sizeof(long double)) {
+    std::vector<long double> data(
+        static_cast<std::size_t>(Tensor::numel(shape)));
+    if (buffer->len &&
+        PyBuffer_ToContiguous(data.data(), buffer, buffer->len, 'C') < 0)
+      throw py::error_already_set();
+    return Tensor::from_data(std::vector<float>(data.begin(), data.end()),
+                             shape);
+  }
+
   // struct handles byte order and unaligned real numeric data without NumPy.
   const auto code = format.find_first_not_of("@=<>!");
   if (code == std::string::npos || code + 1 != format.size() ||
