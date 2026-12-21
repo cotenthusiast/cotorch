@@ -146,7 +146,7 @@ Tensor Tensor::squeeze() const {
 
 Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {
   dim = normalize_dim(dim, ndim());
-  if (!(start >= 0 && length >= 0 && start + length <= shape_[dim])) {
+  if (!(start >= 0 && length >= 0 && length <= shape_[dim] - start)) {
     throw std::out_of_range("narrow: start (" + std::to_string(start) +
                             ") + length (" + std::to_string(length) +
                             ") exceeds size " + std::to_string(shape_[dim]) +

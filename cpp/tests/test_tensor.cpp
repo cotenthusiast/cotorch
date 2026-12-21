@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <exception>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -1107,6 +1108,15 @@ static bool check_matmul(const Tensor &a, const Tensor &b,
   return true;
 }
 
+static bool test_narrow_large_length() {
+  try {
+    Tensor::zeros({2}).narrow(0, 1, std::numeric_limits<index_t>::max());
+  } catch (const std::out_of_range &) {
+    return true;
+  }
+  return false;
+}
+
 static bool test_large_numel() {
   return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
@@ -1222,6 +1232,7 @@ int main() {
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
       {"test_max_empty_tensor", test_max_empty_tensor},
+      {"test_narrow_large_length", test_narrow_large_length},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
