@@ -232,6 +232,8 @@ Tensor Tensor::expand(std::vector<int> new_shape) const {
 
 // ---------- layout ----------
 Tensor Tensor::contiguous() const {
+  if (is_contiguous())
+    return *this;
   int new_size = numel();
   std::vector<float> buf(new_size);
   for (int i = 0; i < new_size; i++) {
