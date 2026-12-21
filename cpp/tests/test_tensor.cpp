@@ -1089,6 +1089,26 @@ static bool check_matmul(const Tensor &a, const Tensor &b,
   return true;
 }
 
+static bool test_contiguous_shares_storage() {
+  Tensor a = Tensor::zeros({2, 1, 3});
+  Tensor b = a.contiguous();
+  b({1, 0, 2}) = 7;
+  return a({1, 0, 2}) == 7 && Tensor::zeros({0, 3}).is_contiguous();
+}
+
+static bool test_matmul_contiguous_offsets() {
+  Tensor a = Tensor::arange(6).reshape({3, 2}).narrow(0, 1, 2);
+  Tensor b = Tensor::arange(8).reshape({2, 2, 2}).select(0, 1);
+  return a.is_contiguous() && a.offset() == 2 && b.is_contiguous() &&
+         b.offset() == 4 && check_matmul(a, b, {2, 2}, {26, 31, 46, 55});
+}
+
+static bool test_matmul_empty_batch_broadcast() {
+  Tensor a = Tensor::zeros({0, 2, 3});
+  Tensor b = Tensor::ones({1, 3, 4});
+  return check_matmul(a, b, {0, 2, 4}, {});
+}
+
 static bool test_matmul_2d_all_kernels() {
   Tensor a = Tensor::from_data({1, 2, 3, 4}, {2, 2});
   Tensor b = Tensor::from_data({5, 6, 7, 8}, {2, 2});
@@ -1179,6 +1199,9 @@ int main() {
       {"test_arithmetic", test_arithmetic},
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
+      {"test_contiguous_shares_storage", test_contiguous_shares_storage},
+      {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
+      {"test_matmul_empty_batch_broadcast", test_matmul_empty_batch_broadcast},
       {"test_matmul_2d_all_kernels", test_matmul_2d_all_kernels},
       {"test_matmul_non_square", test_matmul_non_square},
       {"test_matmul_batched", test_matmul_batched},
