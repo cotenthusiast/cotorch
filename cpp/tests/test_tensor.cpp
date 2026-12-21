@@ -10,6 +10,7 @@
 
 #include "cotorch/tensor.hpp"
 
+using cotorch::index_t;
 using cotorch::Kernel;
 using cotorch::Tensor;
 
@@ -17,7 +18,7 @@ using cotorch::Tensor;
 
 static bool check_value(Tensor t, float value) {
   Tensor flattened = t.flatten();
-  for (int i = 0; i < flattened.numel(); i++) {
+  for (index_t i = 0; i < flattened.numel(); i++) {
     if (flattened({i}) != value) {
       return false;
     }
@@ -29,10 +30,10 @@ static bool check_zeros(Tensor t) { return check_value(t, 0); }
 
 static bool check_values(Tensor t, std::vector<float> expected) {
   Tensor flattened = t.flatten();
-  if (flattened.numel() != static_cast<int>(expected.size())) {
+  if (flattened.numel() != static_cast<index_t>(expected.size())) {
     return false;
   }
-  for (int i = 0; i < flattened.numel(); i++) {
+  for (index_t i = 0; i < flattened.numel(); i++) {
     if (flattened({i}) != expected[i]) {
       return false;
     }
@@ -52,8 +53,8 @@ every element is 0
 */
 
 static bool test_construction() {
-  std::vector<int> expected_shape = {2, 3};
-  std::vector<int> expected_stride = {3, 1};
+  std::vector<index_t> expected_shape = {2, 3};
+  std::vector<index_t> expected_stride = {3, 1};
   Tensor t = Tensor({2, 3});
   if (t.numel() != 6) {
     return false;
@@ -85,8 +86,8 @@ from_data({1, 2, 3, 4, 5, 6}, {2, 3}): t({0, 0}) == 1, t({0, 2}) == 3, t({1, 0})
 try/catch, and fail if nothing was thrown)
 */
 static bool test_factories() {
-  std::vector<int> shape = {2, 3};
-  std::vector<int> arange_shape = {5};
+  std::vector<index_t> shape = {2, 3};
+  std::vector<index_t> arange_shape = {5};
   Tensor zeros = Tensor::zeros(shape);
   Tensor ones = Tensor::ones(shape);
   Tensor full = Tensor::full(shape, 2.5f);
@@ -102,7 +103,7 @@ static bool test_factories() {
   if (!(check_value(full, 2.5f))) {
     return false;
   }
-  for (int i = 0; i < 5; i++) {
+  for (index_t i = 0; i < 5; i++) {
     if (arange({i}) != i) {
       return false;
     }
@@ -110,8 +111,8 @@ static bool test_factories() {
   if (arange.shape() != arange_shape) {
     return false;
   }
-  for (int i = 0; i < 2; i++) {
-    for (int j = 0; j < 3; j++) {
+  for (index_t i = 0; i < 2; i++) {
+    for (index_t j = 0; j < 3; j++) {
       if (from_data({i, j}) != (i * 3 + j + 1)) {
         return false;
       }
@@ -141,8 +142,8 @@ static bool test_element_access() {
   if (t({1, 2}) != 5) {
     return false;
   }
-  for (int i = 0; i < 2; i++) {
-    for (int j = 0; j < 3; j++) {
+  for (index_t i = 0; i < 2; i++) {
+    for (index_t j = 0; j < 3; j++) {
       if (!(i == 1 && j == 2) && t({i, j}) != 0) {
         return false;
       }
@@ -160,8 +161,8 @@ transpose() with the defaults gives the same shape and strides as transpose(0,
 then check the original at {1, 2} has the same value
 */
 static bool test_transposition() {
-  std::vector<int> expected_shape = {3, 2};
-  std::vector<int> expected_stride = {1, 3};
+  std::vector<index_t> expected_shape = {3, 2};
+  std::vector<index_t> expected_stride = {1, 3};
 
   Tensor t = Tensor({2, 3});
   Tensor transposed = t.transpose();
@@ -202,12 +203,12 @@ static bool test_contiguous() {
   if (!contiguous.is_contiguous()) {
     return false;
   }
-  if (contiguous.stride() != std::vector<int>{2, 1}) {
+  if (contiguous.stride() != std::vector<index_t>{2, 1}) {
     return false;
   }
 
-  for (int i = 0; i < 3; i++) {
-    for (int j = 0; j < 2; j++) {
+  for (index_t i = 0; i < 3; i++) {
+    for (index_t j = 0; j < 2; j++) {
       if (contiguous({i, j}) != new_order[i * 2 + j]) {
         return false;
       }
@@ -254,9 +255,10 @@ different seeds give different values (rand and randn)
 rand({.}, 2, 5): every value in [2, 5)
 randn on 10,000 elements: mean within 0.1 of 0
 */
-static bool same_values(const Tensor &a, const Tensor &b, int rows, int cols) {
-  for (int i = 0; i < rows; i++) {
-    for (int j = 0; j < cols; j++) {
+static bool same_values(const Tensor &a, const Tensor &b, index_t rows,
+                        index_t cols) {
+  for (index_t i = 0; i < rows; i++) {
+    for (index_t j = 0; j < cols; j++) {
       if (a({i, j}) != b({i, j})) {
         return false;
       }
@@ -298,8 +300,8 @@ static bool test_random_different_seed() {
 static bool test_rand_range() {
   Tensor::manual_seed(0);
   Tensor t = Tensor::rand({100, 100}, 2.0f, 5.0f);
-  for (int i = 0; i < 100; i++) {
-    for (int j = 0; j < 100; j++) {
+  for (index_t i = 0; i < 100; i++) {
+    for (index_t j = 0; j < 100; j++) {
       float v = t({i, j});
       if (v < 2.0f || v >= 5.0f) {
         return false;
@@ -313,8 +315,8 @@ static bool test_randn_mean() {
   Tensor::manual_seed(0);
   Tensor t = Tensor::randn({100, 100});
   double sum = 0.0;
-  for (int i = 0; i < 100; i++) {
-    for (int j = 0; j < 100; j++) {
+  for (index_t i = 0; i < 100; i++) {
+    for (index_t j = 0; j < 100; j++) {
       sum += t({i, j});
     }
   }
@@ -336,10 +338,10 @@ unsqueeze(5) on a 2-D tensor throws
 */
 
 static bool test_squeeze_unsqueeze() {
-  std::vector<int> shape = {2, 3};
-  std::vector<int> expected_strides = {3, 1};
-  std::vector<int> unsqueeze_shape_positive_dim = {1, 2, 3};
-  std::vector<int> unsqueeze_shape_negative_dim = {2, 3, 1};
+  std::vector<index_t> shape = {2, 3};
+  std::vector<index_t> expected_strides = {3, 1};
+  std::vector<index_t> unsqueeze_shape_positive_dim = {1, 2, 3};
+  std::vector<index_t> unsqueeze_shape_negative_dim = {2, 3, 1};
 
   // {2, 3} unsqueeze(0): shape {1, 2, 3}
   Tensor t = Tensor::ones(shape);
@@ -368,7 +370,7 @@ static bool test_squeeze_unsqueeze() {
   }
 
   // {1, 2, 1, 3} squeeze(): shape {2, 3}
-  std::vector<int> shape2 = {1, 2, 1, 3};
+  std::vector<index_t> shape2 = {1, 2, 1, 3};
   Tensor t2 = Tensor::ones(shape2);
   Tensor all_removed = t2.squeeze();
   if (all_removed.shape() != shape) {
@@ -399,13 +401,13 @@ shared memory: write through the narrowed tensor, see it in the original
 static bool test_narrow() {
   std::vector<float> base_values = {0.0, 1.0, 2.0, 3.0, 4.0,  5.0,
                                     6.0, 7.0, 8.0, 9.0, 10.0, 11.0};
-  std::vector<int> base_shape = {3, 4};
+  std::vector<index_t> base_shape = {3, 4};
   Tensor base_tensor = Tensor::from_data(base_values, base_shape);
 
   // narrow(0, 1, 2): shape {2, 4}, offset 4, values 4..11
 
   std::vector<float> expected_values_1 = {4, 5, 6, 7, 8, 9, 10, 11};
-  std::vector<int> expected_shape_1 = {2, 4};
+  std::vector<index_t> expected_shape_1 = {2, 4};
 
   Tensor n1 = base_tensor.narrow(0, 1, 2);
 
@@ -417,7 +419,7 @@ static bool test_narrow() {
   // narrow(1, 1, 2): shape {3, 2}, values {1,2},{5,6},{9,10}
 
   std::vector<float> expected_values_2 = {1, 2, 5, 6, 9, 10};
-  std::vector<int> expected_shape_2 = {3, 2};
+  std::vector<index_t> expected_shape_2 = {3, 2};
 
   Tensor n2 = base_tensor.narrow(1, 1, 2);
 
@@ -459,7 +461,7 @@ select on a 1-D tensor gives a 0-D tensor (ndim 0, numel 1, readable with {})
 static bool test_select() {
 
   std::vector<float> base_values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-  std::vector<int> base_shape = {3, 4};
+  std::vector<index_t> base_shape = {3, 4};
 
   Tensor base_tensor = Tensor::from_data(base_values, base_shape);
 
@@ -468,7 +470,7 @@ static bool test_select() {
   Tensor s1 = base_tensor.select(0, 1);
 
   std::vector<float> expected_values_1 = {4, 5, 6, 7};
-  std::vector<int> expected_shape_1 = {4};
+  std::vector<index_t> expected_shape_1 = {4};
 
   if (!(check_values(s1, expected_values_1) &&
         s1.shape() == expected_shape_1)) {
@@ -480,8 +482,8 @@ static bool test_select() {
   Tensor s2 = base_tensor.select(1, 2);
 
   std::vector<float> expected_values_2 = {2, 6, 10};
-  std::vector<int> expected_shape_2 = {3};
-  std::vector<int> expected_strides_2 = {4};
+  std::vector<index_t> expected_shape_2 = {3};
+  std::vector<index_t> expected_strides_2 = {4};
 
   if (!(check_values(s2, expected_values_2) && s2.shape() == expected_shape_2 &&
         s2.stride() == expected_strides_2)) {
@@ -538,8 +540,8 @@ static bool test_permute() {
 
   Tensor p1 = base_tensor.permute({2, 0, 1});
 
-  std::vector<int> expected_shape_1 = {4, 2, 3};
-  std::vector<int> expected_strides_1 = {1, 12, 4};
+  std::vector<index_t> expected_shape_1 = {4, 2, 3};
+  std::vector<index_t> expected_strides_1 = {1, 12, 4};
 
   if (!(p1.shape() == expected_shape_1 && p1.stride() == expected_strides_1)) {
     return false;
@@ -595,8 +597,8 @@ static bool test_view() {
 
   Tensor viewed = base_tensor.view({3, 2});
 
-  std::vector<int> expected_shape = {3, 2};
-  std::vector<int> expected_strides = {2, 1};
+  std::vector<index_t> expected_shape = {3, 2};
+  std::vector<index_t> expected_strides = {2, 1};
   std::vector<float> expected_values = {1, 2, 3, 4, 5, 6};
 
   if (!(viewed.shape() == expected_shape &&
@@ -670,7 +672,7 @@ static bool test_flatten() {
 
   Tensor flattened = base_tensor.flatten();
 
-  std::vector<int> expected_shape = {6};
+  std::vector<index_t> expected_shape = {6};
   std::vector<float> expected_values = {1, 2, 3, 4, 5, 6};
 
   if (!(flattened.shape() == expected_shape &&
@@ -702,8 +704,8 @@ static bool test_expand() {
 
   Tensor expanded = bias.expand({4, 3});
 
-  std::vector<int> expected_shape = {4, 3};
-  std::vector<int> expected_strides = {0, 1};
+  std::vector<index_t> expected_shape = {4, 3};
+  std::vector<index_t> expected_strides = {0, 1};
   std::vector<float> expected_values = {1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3};
 
   if (!(expanded.shape() == expected_shape &&
@@ -722,7 +724,7 @@ static bool test_expand() {
   // tensor
 
   bias({1}) = 99;
-  for (int i = 0; i < 4; i++) {
+  for (index_t i = 0; i < 4; i++) {
     if (expanded({i, 1}) != 99) {
       return false;
     }
@@ -733,7 +735,7 @@ static bool test_expand() {
   Tensor column = Tensor::from_data({1, 2, 3, 4}, {4, 1});
   Tensor expanded_column = column.expand({4, 10});
 
-  std::vector<int> expected_strides_column = {1, 0};
+  std::vector<index_t> expected_strides_column = {1, 0};
 
   if (!(expanded_column.stride() == expected_strides_column &&
         expanded_column({2, 7}) == 3)) {
@@ -847,7 +849,7 @@ static bool test_item() {
 */
 
 static bool test_broadcasting() {
-  std::vector<int> expected_shape = {4, 3};
+  std::vector<index_t> expected_shape = {4, 3};
   std::vector<float> base_values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
   Tensor base_tensor = Tensor::from_data(base_values, expected_shape);
   Tensor bias = Tensor::from_data({1, 2, 3}, {3});
@@ -873,7 +875,7 @@ static bool test_broadcasting() {
   // {4, 1} + {1, 5}: shape {4, 5} and values
   Tensor row = Tensor::from_data({10, 20, 30, 40, 50}, {1, 5});
   Tensor added_row = column.add(row);
-  std::vector<int> expected_row_shape = {4, 5};
+  std::vector<index_t> expected_row_shape = {4, 5};
   std::vector<float> expected_row = {11, 21, 31, 41, 51, 12, 22, 32, 42, 52,
                                      13, 23, 33, 43, 53, 14, 24, 34, 44, 54};
   if (!(added_row.shape() == expected_row_shape &&
@@ -1059,7 +1061,7 @@ static bool test_reductions() {
   }
 
   // sum(1, true): shape {2, 1}
-  std::vector<int> expected_shape = {2, 1};
+  std::vector<index_t> expected_shape = {2, 1};
   if (t.sum(1, true).shape() != expected_shape) {
     return false;
   }
@@ -1088,7 +1090,7 @@ static bool test_reductions() {
 // 19. matmul
 
 static bool check_matmul(const Tensor &a, const Tensor &b,
-                         const std::vector<int> &shape,
+                         const std::vector<index_t> &shape,
                          const std::vector<float> &values) {
   auto matches = [&](const Tensor &result) {
     return result.shape() == shape && check_values(result, values);
@@ -1103,6 +1105,10 @@ static bool check_matmul(const Tensor &a, const Tensor &b,
     }
   }
   return true;
+}
+
+static bool test_large_numel() {
+  return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
 
 static bool test_contiguous_shares_storage() {
@@ -1216,6 +1222,7 @@ int main() {
       {"test_unary", test_unary},
       {"test_reductions", test_reductions},
       {"test_max_empty_tensor", test_max_empty_tensor},
+      {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},
       {"test_matmul_empty_batch_broadcast", test_matmul_empty_batch_broadcast},
