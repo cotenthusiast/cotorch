@@ -101,6 +101,7 @@ public:
   Tensor mean(index_t dim, bool keepdim = false) const;
   Tensor max() const;
   Tensor max(index_t dim, bool keepdim = false) const;
+  Tensor argmax() const;
   Tensor argmax(index_t dim, bool keepdim = false) const; // for accuracy later
 
   // --------- linear algebra ---------

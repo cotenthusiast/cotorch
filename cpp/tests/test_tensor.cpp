@@ -1036,6 +1036,7 @@ static bool test_max_empty_tensor() {
   };
   Tensor t = Tensor::zeros({2, 0});
   return rejects_empty([&] { t.max(); }) &&
+         rejects_empty([&] { t.argmax(); }) &&
          rejects_empty([&] { t.max(-1); }) &&
          rejects_empty([&] { t.argmax(1, true); }) &&
          t.max(0).numel() == 0 && t.argmax(0).numel() == 0;
@@ -1149,6 +1150,12 @@ static bool test_empty_slice_offset_overflow() {
     return true;
   }
   return false;
+}
+
+static bool test_global_argmax() {
+  Tensor t = Tensor::from_data({1, 9, 9, 2, 3, 4}, {2, 3});
+  return t.argmax().ndim() == 0 && t.argmax().item() == 1 &&
+         t.transpose().argmax().item() == 2;
 }
 
 static bool test_large_numel() {
@@ -1270,6 +1277,7 @@ int main() {
       {"test_negative_dimensions", test_negative_dimensions},
       {"test_empty_blocked_matmul", test_empty_blocked_matmul},
       {"test_empty_slice_offset_overflow", test_empty_slice_offset_overflow},
+      {"test_global_argmax", test_global_argmax},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},

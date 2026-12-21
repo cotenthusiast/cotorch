@@ -431,6 +431,7 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
 
   return out;
 }
+Tensor Tensor::argmax() const { return flatten().argmax(0); }
 Tensor Tensor::argmax(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
   if (shape_[dim] == 0) {
