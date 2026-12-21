@@ -1117,6 +1117,20 @@ static bool test_narrow_large_length() {
   return false;
 }
 
+static bool test_negative_dimensions() {
+  try {
+    Tensor::zeros({-2, -3});
+    return false;
+  } catch (const std::invalid_argument &) {
+  }
+  try {
+    Tensor::ones({1}).expand({-1});
+  } catch (const std::invalid_argument &) {
+    return true;
+  }
+  return false;
+}
+
 static bool test_large_numel() {
   return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
@@ -1233,6 +1247,7 @@ int main() {
       {"test_reductions", test_reductions},
       {"test_max_empty_tensor", test_max_empty_tensor},
       {"test_narrow_large_length", test_narrow_large_length},
+      {"test_negative_dimensions", test_negative_dimensions},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},

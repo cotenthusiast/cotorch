@@ -208,6 +208,10 @@ Tensor Tensor::reshape(std::vector<index_t> new_shape) const {
 Tensor Tensor::flatten() const { return reshape({numel()}); }
 
 Tensor Tensor::expand(std::vector<index_t> new_shape) const {
+  if (std::any_of(new_shape.begin(), new_shape.end(),
+                  [](index_t dim) { return dim < 0; })) {
+    throw std::invalid_argument("expand: dimensions must be nonnegative");
+  }
 
   if (!(static_cast<index_t>(new_shape.size()) >= ndim())) {
     throw std::invalid_argument(
@@ -255,6 +259,9 @@ index_t Tensor::numel() const { return numel(shape_); }
 index_t Tensor::numel(std::vector<index_t> dims) {
   index_t size = 1;
   for (auto &dim : dims) {
+    if (dim < 0) {
+      throw std::invalid_argument("dimensions must be nonnegative");
+    }
     size *= dim;
   }
   return size;
