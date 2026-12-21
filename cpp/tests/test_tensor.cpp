@@ -1131,6 +1131,15 @@ static bool test_negative_dimensions() {
   return false;
 }
 
+static bool test_empty_blocked_matmul() {
+  const auto limit = std::numeric_limits<index_t>::max();
+  Tensor a = Tensor::zeros({limit, 0});
+  Tensor b = Tensor::zeros({0, 0});
+  auto [result, times] =
+      a.benchmark_matmul(b, Kernel::Blocked, {.block_size = limit - 1});
+  return result.shape() == std::vector<index_t>{limit, 0};
+}
+
 static bool test_large_numel() {
   return Tensor::numel({100000, 100000}) == 10000000000LL;
 }
@@ -1248,6 +1257,7 @@ int main() {
       {"test_max_empty_tensor", test_max_empty_tensor},
       {"test_narrow_large_length", test_narrow_large_length},
       {"test_negative_dimensions", test_negative_dimensions},
+      {"test_empty_blocked_matmul", test_empty_blocked_matmul},
       {"test_large_numel", test_large_numel},
       {"test_contiguous_shares_storage", test_contiguous_shares_storage},
       {"test_matmul_contiguous_offsets", test_matmul_contiguous_offsets},

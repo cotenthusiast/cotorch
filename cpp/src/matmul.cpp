@@ -61,6 +61,9 @@ void cache_blocking(const float *a, const float *b, float *x, index_t M,
   if (bs <= 0) {
     throw std::invalid_argument("Block size must be positive");
   }
+  if (M == 0 || K == 0 || N == 0) {
+    return;
+  }
   for (index_t ii = 0; ii < M; ii += bs) {
     const index_t i_end = std::min(M, ii + bs);
     for (index_t kk = 0; kk < K; kk += bs) {
