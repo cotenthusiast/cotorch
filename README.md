@@ -1,34 +1,63 @@
 # CoTorch
 
-**A machine learning framework built from first principles.**
+CoTorch is an experimental machine learning framework with a C++ core
+and Python bindings, built from scratch.
 
-CoTorch is an experimental, open-source machine learning framework focused on understanding and implementing the foundations of modern ML.
+Having trained a transformer in PyTorch, I wanted to understand what it
+would take to build the machinery underneath it. The longer-term goal is
+to reproduce Amadeus (https://github.com/cotenthusiast/amadeus-counterpoint),
+my 77.8M-parameter chess transformer, using this framework.
 
-The project explores the full stack, from tensor operations and automatic differentiation to neural networks, optimisation algorithms, and model training.
+## Status
 
-Rather than competing with established frameworks, CoTorch serves as a space for hands-on implementation, experimentation, and exploration of machine learning systems.
+Float32 tensors support views, broadcasting, elementwise operations, reductions
+and matrix multiplication. Use `cotorch.from_buffer(array)` to copy data from
+NumPy and `numpy.asarray(tensor)` to view tensor data.
 
-## Areas of exploration
+Next steps are reverse-mode autograd, then training a small neural network.
 
-- **Tensor computation:** Multidimensional arrays, broadcasting, memory layouts, and numerical operations.
-- **Automatic differentiation:** Computational graphs, reverse-mode autodiff, and gradient computation.
-- **Neural networks:** Layers, activation functions, loss functions, and optimisation algorithms.
-- **Machine learning algorithms:** Implementations of classical and modern ML methods.
-- **Performance:** CPU/GPU computation, numerical efficiency, and benchmarking.
+## Build and test
 
-## Development
+Use Python 3.12 or later in a virtual environment, CMake 3.20 or later and a
+C++20 compiler. Run from the repository root.
 
-CoTorch is in its early stages of development.
+```sh
+cmake -S cpp -B cpp/build
+cmake --build cpp/build -j4
+ctest --test-dir cpp/build --output-on-failure
+python -m pip install ".[dev]"
+python -m pytest -v
+```
 
-The initial focus is on building the core tensor and numerical computation primitives, followed by automatic differentiation and neural network training.
+The default build is Release without `-march=native`. To rebuild the Python
+extension with the benchmark flags on GCC, run the following after installation.
 
-The project is exploratory, and its scope will evolve as new components are implemented.
+```sh
+python -m pip install --force-reinstall --no-deps \
+  -Ccmake.define.CMAKE_CXX_FLAGS_RELEASE="-O3 -march=native -DNDEBUG" \
+  -Cbuild-dir=build/native .
+python -m pytest -q
+```
 
-## Related projects
+## Matrix multiplication
 
-- [CoInfer](https://github.com/cotenthusiast/CoInfer): An experimental ML inference engine exploring model execution and optimisation.
-- [CoHarness](https://github.com/cotenthusiast/CoHarness): An experimental AI coding-agent harness exploring model integration, tool calling, context management, and autonomous execution.
+Single-threaded float32 on an AMD Ryzen AI 7 350 with `-march=native`.
+Throughput ratios use pooled medians from two passes.
+
+| Square matrix size | IKJ vs naïve | IKJ as % of NumPy |
+|---:|---:|---:|
+| 256 | 12.99× | 27.30% |
+| 512 | 22.98× | 29.62% |
+| 1024 | 68.03× | 26.98% |
+| 2048 | 69.69× | 19.85% |
+
+At 1024, IKJ reaches 38.3 GFLOP/s (pooled median). A cache-blocked kernel
+is also included, but it's currently slower than IKJ at every size tested.
+
+At 1024, IKJ ran 80.06× and 59.08× faster than naïve in the two passes.
+CoTorch excludes output allocation from timing. NumPy includes it.
+See the [benchmark method and results](benchmarks/results/cv-20261222/SUMMARY.md).
 
 ## License
 
-MIT License.
+[MIT](LICENSE)
