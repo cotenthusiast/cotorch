@@ -491,6 +491,8 @@ Tensor Tensor::matmul(const Tensor &b) const {
   auto [p, q, x] = prepare_matmul(*this, b);
   batch_loop(p, q, x);
 
+  record(x, {*this, b}, Op::MatMul);
+
   return x;
 }
 
@@ -844,6 +846,13 @@ void Tensor::propagate() {
                (*autograd_->grad) * autograd_->parents[1]);
     accumulate(autograd_->parents[1],
                (*autograd_->grad) * autograd_->parents[0]);
+    break;
+  }
+  case Op::MatMul: {
+    accumulate(autograd_->parents[0],
+               autograd_->grad->matmul(autograd_->parents[1].transpose()));
+    accumulate(autograd_->parents[1],
+               autograd_->parents[0].transpose().matmul(*autograd_->grad));
     break;
   }
   }
