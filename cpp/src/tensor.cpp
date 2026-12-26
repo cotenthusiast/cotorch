@@ -24,6 +24,10 @@ index_t checked_product(index_t a, index_t b) {
 }
 } // namespace
 
+namespace {
+bool recording = true;
+}
+
 // ---------- construction ----------
 Tensor::Tensor(std::vector<index_t> dims) {
   index_t size = numel(dims);
@@ -32,12 +36,14 @@ Tensor::Tensor(std::vector<index_t> dims) {
   shape_ = dims;
   stride_ = ideal_strides(dims);
   offset_ = 0;
+  autograd_ = std::make_shared<AutogradInfo>();
 }
 
 Tensor::Tensor(std::shared_ptr<std::vector<float>> memory,
                std::vector<index_t> shape, std::vector<index_t> stride,
                index_t offset)
-    : memory_(memory), shape_(shape), stride_(stride), offset_(offset) {}
+    : memory_(memory), autograd_(std::make_shared<AutogradInfo>()),
+      shape_(shape), stride_(stride), offset_(offset) {}
 
 // ---------- factories ----------
 Tensor Tensor::zeros(std::vector<index_t> shape) { return Tensor(shape); }
@@ -116,7 +122,8 @@ Tensor Tensor::unsqueeze(index_t dim) const {
 
   std::vector<index_t> new_stride = stride_;
   if (dim < ndim()) {
-    new_stride.insert(new_stride.begin() + dim, checked_product(shape_[dim], stride_[dim]));
+    new_stride.insert(new_stride.begin() + dim,
+                      checked_product(shape_[dim], stride_[dim]));
   } else {
     new_stride.insert(new_stride.begin() + dim, 1);
   }
@@ -307,13 +314,17 @@ float Tensor::item() const {
 // ---------- elementwise (broadcasting) ----------
 
 Tensor Tensor::add(const Tensor &other) const {
-  return binary_op(other, [](float x, float y) { return x + y; });
+  Tensor result = binary_op(other, [](float x, float y) { return x + y; });
+  record(result, {*this, other}, Op::Add);
+  return result;
 }
 Tensor Tensor::sub(const Tensor &other) const {
   return binary_op(other, [](float x, float y) { return x - y; });
 }
 Tensor Tensor::mul(const Tensor &other) const {
-  return binary_op(other, [](float x, float y) { return x * y; });
+  Tensor result = binary_op(other, [](float x, float y) { return x * y; });
+  record(result, {*this, other}, Op::Mul);
+  return result;
 }
 Tensor Tensor::div(const Tensor &other) const {
   return binary_op(other, [](float x, float y) { return x / y; });
@@ -519,6 +530,36 @@ std::ostream &operator<<(std::ostream &os, const Tensor &t) {
   return os;
 }
 void Tensor::print() const { std::cout << *this << '\n'; }
+
+// ---------- autograd ----------
+
+Tensor Tensor::grad() const {
+  if (!autograd_->grad)
+    throw std::runtime_error("no gradient yet, call backward() first");
+  return *autograd_->grad;
+}
+
+bool Tensor::requires_grad() const { return autograd_->requires_grad; }
+void Tensor::set_requires_grad(bool flag) { autograd_->requires_grad = flag; }
+void Tensor::zero_grad() { autograd_->grad = nullptr; }
+void Tensor::backward() {
+  recording = false;
+
+  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
+
+  std::vector<Tensor> path;
+  std::unordered_set<AutogradInfo *> seen;
+
+  topo(path, seen);
+
+  std::reverse(path.begin(), path.end());
+
+  for (auto &t : path) {
+    t.propagate();
+  }
+
+  recording = true;
+}
 
 // ---------- helpers ----------
 std::vector<index_t> Tensor::ideal_strides() const {
@@ -772,6 +813,61 @@ void Tensor::batch_loop(const Tensor &a, const Tensor &b, Tensor &x,
     }
 
     fn(a_base + a_off, b_base + b_off, x_base + i * M * N, M, K, N, opts);
+  }
+}
+
+// ---------- autograd helpers ----------
+
+void Tensor::topo(std::vector<Tensor> &path,
+                  std::unordered_set<AutogradInfo *> &seen) {
+  if (!seen.contains(autograd_.get())) {
+    for (auto &p : autograd_->parents) {
+      p.topo(path, seen);
+    }
+    path.push_back(*this);
+    seen.insert(autograd_.get());
+  }
+}
+
+void Tensor::propagate() {
+  switch (autograd_->op) {
+  case Op::None: {
+    break;
+  }
+  case Op::Add: {
+    accumulate(autograd_->parents[0], (*autograd_->grad));
+    accumulate(autograd_->parents[1], (*autograd_->grad));
+    break;
+  }
+  case Op::Mul: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad) * autograd_->parents[1]);
+    accumulate(autograd_->parents[1],
+               (*autograd_->grad) * autograd_->parents[0]);
+    break;
+  }
+  }
+}
+
+void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
+  if (!recording) {
+    return;
+  }
+  for (auto &p : parents) {
+    if (p.autograd_->requires_grad) {
+      result.autograd_->parents = parents;
+      result.autograd_->op = op;
+      result.autograd_->requires_grad = true;
+    }
+  }
+}
+
+void Tensor::accumulate(Tensor &parent, const Tensor &arriving) {
+  if (parent.autograd_->grad) {
+    parent.autograd_->grad =
+        std::make_shared<Tensor>(*parent.autograd_->grad + arriving);
+  } else {
+    parent.autograd_->grad = std::make_shared<Tensor>(arriving);
   }
 }
 
