@@ -1,10 +1,8 @@
 // Tests for cotorch::Tensor. Plain executable, no framework: exit non-zero on
 // failure.
 #include <cmath>
-#include <cstddef>
 #include <cstdio>
 #include <exception>
-#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -1038,8 +1036,8 @@ static bool test_max_empty_tensor() {
   return rejects_empty([&] { t.max(); }) &&
          rejects_empty([&] { t.argmax(); }) &&
          rejects_empty([&] { t.max(-1); }) &&
-         rejects_empty([&] { t.argmax(1, true); }) &&
-         t.max(0).numel() == 0 && t.argmax(0).numel() == 0;
+         rejects_empty([&] { t.argmax(1, true); }) && t.max(0).numel() == 0 &&
+         t.argmax(0).numel() == 0;
 }
 
 static bool test_reductions() {
@@ -1222,8 +1220,8 @@ static bool test_matmul_broadcast_batches() {
 }
 
 static bool test_matmul_singleton() {
-  return check_matmul(Tensor::full({1, 1}, -3), Tensor::full({1, 1}, 2),
-                      {1, 1}, {-6});
+  return check_matmul(Tensor::full({1, 1}, -3), Tensor::full({1, 1}, 2), {1, 1},
+                      {-6});
 }
 
 static bool test_matmul_outer_product() {

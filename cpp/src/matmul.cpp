@@ -1,7 +1,6 @@
 #include "cotorch/matmul.hpp"
 
 #include <algorithm>
-#include <cstddef>
 #include <stdexcept>
 
 namespace cotorch::kernels {

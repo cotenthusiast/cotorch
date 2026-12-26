@@ -7,12 +7,46 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 namespace cotorch {
 
 using kernels::Kernel;
 using kernels::KernelOptions;
 
+enum class Op {
+  None,
+  // elementwise
+  Add,
+  Sub,
+  Mul,
+  Div,
+  // unary
+  Neg,
+  Exp,
+  Log,
+  Sqrt,
+  Abs,
+  Relu,
+  // reductions
+  Sum,
+  SumDim,
+  Max,
+  MaxDim,
+  // linear algebra
+  MatMul,
+  // views and layout
+  Transpose,
+  Permute,
+  Unsqueeze,
+  Squeeze,
+  Narrow,
+  View,
+  Expand,
+  Contiguous,
+};
+
+struct AutogradInfo;
 class Tensor {
 public:
   // ---------- construction ----------
@@ -62,6 +96,7 @@ public:
   float operator()(std::vector<index_t> idx) const; // read
   float &operator()(std::vector<index_t> idx);      // write
   Tensor &fill(float value);
+  Tensor &operator-=(const Tensor &other);
   float item() const; // value of a single-element tensor, throws otherwise
 
   // --------- elementwise (broadcasting) ---------
@@ -122,9 +157,17 @@ public:
   friend std::ostream &operator<<(std::ostream &os, const Tensor &t);
   void print() const;
 
+  // ---------- autograd ----------
+  Tensor grad() const;
+  bool requires_grad() const;
+  void set_requires_grad(bool flag);
+  void zero_grad();
+  void backward();
+
 private:
   // ---------- data ----------
   std::shared_ptr<std::vector<float>> memory_;
+  std::shared_ptr<AutogradInfo> autograd_;
   std::vector<index_t> shape_;
   std::vector<index_t> stride_;
   index_t offset_;
@@ -161,11 +204,25 @@ private:
   static void batch_loop(const Tensor &a, const Tensor &b, Tensor &x,
                          Kernel kernel = kDefaultKernel,
                          const KernelOptions &opts = {});
+
+  // ---------- autograd helpers ----------
+  void topo(std::vector<Tensor> &path,
+            std::unordered_set<AutogradInfo *> &seen);
+  void propagate();
+  static void record(Tensor result, std::vector<Tensor> parents, Op op);
+  static void accumulate(Tensor &parent, const Tensor &grad);
 };
 
 Tensor operator+(float value, const Tensor &t);
 Tensor operator-(float value, const Tensor &t);
 Tensor operator*(float value, const Tensor &t);
 Tensor operator/(float value, const Tensor &t);
+
+struct AutogradInfo {
+  std::shared_ptr<Tensor> grad;
+  std::vector<Tensor> parents;
+  Op op = Op::None;
+  bool requires_grad = false;
+};
 
 } // namespace cotorch
