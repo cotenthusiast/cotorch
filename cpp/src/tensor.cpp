@@ -303,6 +303,14 @@ Tensor &Tensor::fill(float value) {
   return *this;
 }
 
+Tensor &Tensor::operator-=(const Tensor &other) {
+  index_t size = numel();
+  for (index_t i = 0; i < size; i++) {
+    (*this)(unravel(i)) -= other(unravel(i));
+  }
+  return *this;
+}
+
 float Tensor::item() const {
   if (numel() != 1) {
     throw std::runtime_error("item: tensor has " + std::to_string(numel()) +

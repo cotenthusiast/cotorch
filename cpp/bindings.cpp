@@ -143,6 +143,7 @@ PYBIND11_MODULE(_core, m) {
       .def(py::self + float())
       .def(float() + py::self)
       .def(py::self - py::self)
+      .def(py::self -= py::self)
       .def(py::self - float())
       .def(float() - py::self)
       .def(py::self * py::self)
@@ -174,6 +175,11 @@ PYBIND11_MODULE(_core, m) {
            "dim"_a, "keepdim"_a = false)
       .def("matmul", &Tensor::matmul, "other"_a)
       .def("__matmul__", &Tensor::matmul, py::is_operator())
+      .def_property("requires_grad", &Tensor::requires_grad,
+                    &Tensor::set_requires_grad)
+      .def_property_readonly("grad", &Tensor::grad)
+      .def("backward", &Tensor::backward)
+      .def("zero_grad", &Tensor::zero_grad)
       .def("benchmark_matmul", benchmark, "other"_a, "kernel"_a,
            "block_size"_a = block_size);
 

@@ -96,6 +96,7 @@ public:
   float operator()(std::vector<index_t> idx) const; // read
   float &operator()(std::vector<index_t> idx);      // write
   Tensor &fill(float value);
+  Tensor &operator-=(const Tensor &other);
   float item() const; // value of a single-element tensor, throws otherwise
 
   // --------- elementwise (broadcasting) ---------
