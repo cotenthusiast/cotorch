@@ -319,7 +319,9 @@ Tensor Tensor::add(const Tensor &other) const {
   return result;
 }
 Tensor Tensor::sub(const Tensor &other) const {
-  return binary_op(other, [](float x, float y) { return x - y; });
+  Tensor result = binary_op(other, [](float x, float y) { return x - y; });
+  record(result, {*this, other}, Op::Sub);
+  return result;
 }
 Tensor Tensor::mul(const Tensor &other) const {
   Tensor result = binary_op(other, [](float x, float y) { return x * y; });
@@ -327,7 +329,9 @@ Tensor Tensor::mul(const Tensor &other) const {
   return result;
 }
 Tensor Tensor::div(const Tensor &other) const {
-  return binary_op(other, [](float x, float y) { return x / y; });
+  Tensor result = binary_op(other, [](float x, float y) { return x / y; });
+  record(result, {*this, other}, Op::Div);
+  return result;
 }
 
 Tensor Tensor::add(float value) const { return add(Tensor::full({}, value)); }
@@ -365,7 +369,9 @@ Tensor Tensor::abs() const {
   return unary_op([](float x) { return std::abs(x); });
 }
 Tensor Tensor::relu() const {
-  return unary_op([](float x) { return x > 0 ? x : 0.0f; });
+  Tensor result = unary_op([](float x) { return x > 0 ? x : 0.0f; });
+  record(result, {*this}, Op::Relu);
+  return result;
 }
 
 // ---------- reductions ----------
@@ -375,7 +381,9 @@ Tensor Tensor::sum() const {
   for (index_t i = 0; i < numel(); i++) {
     sum += (*this)(unravel(i));
   }
-  return Tensor::full({}, sum);
+  Tensor result = Tensor::full({}, sum);
+  record(result, {*this}, Op::Sum);
+  return result;
 }
 Tensor Tensor::sum(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
@@ -841,6 +849,11 @@ void Tensor::propagate() {
     accumulate(autograd_->parents[1], (*autograd_->grad));
     break;
   }
+  case Op::Sub: {
+    accumulate(autograd_->parents[0], *autograd_->grad);
+    accumulate(autograd_->parents[1], -(*autograd_->grad));
+    break;
+  }
   case Op::Mul: {
     accumulate(autograd_->parents[0],
                (*autograd_->grad) * autograd_->parents[1]);
@@ -848,11 +861,94 @@ void Tensor::propagate() {
                (*autograd_->grad) * autograd_->parents[0]);
     break;
   }
+  case Op::Div: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad) / autograd_->parents[1]);
+    accumulate(autograd_->parents[1],
+               -(*autograd_->grad * autograd_->parents[0]) /
+                   (autograd_->parents[1] * autograd_->parents[1]));
+    break;
+  }
+  case Op::Neg: {
+    // TODO
+    break;
+  }
+  case Op::Exp: {
+    // TODO
+    break;
+  }
+  case Op::Log: {
+    // TODO
+    break;
+  }
+  case Op::Sqrt: {
+    // TODO
+    break;
+  }
+  case Op::Abs: {
+    // TODO
+    break;
+  }
+  case Op::Relu: {
+    Tensor mask = autograd_->parents[0].unary_op(
+        [](float x) { return x > 0 ? 1.0f : 0.0f; });
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
+    break;
+  }
+  case Op::Sum: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad).expand(autograd_->parents[0].shape()));
+    break;
+  }
+  case Op::SumDim: {
+    // TODO
+    break;
+  }
+  case Op::Max: {
+    // TODO
+    break;
+  }
+  case Op::MaxDim: {
+    // TODO
+    break;
+  }
   case Op::MatMul: {
     accumulate(autograd_->parents[0],
                autograd_->grad->matmul(autograd_->parents[1].transpose()));
     accumulate(autograd_->parents[1],
                autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    break;
+  }
+  case Op::Transpose: {
+    // TODO
+    break;
+  }
+  case Op::Permute: {
+    // TODO
+    break;
+  }
+  case Op::Unsqueeze: {
+    // TODO
+    break;
+  }
+  case Op::Squeeze: {
+    // TODO
+    break;
+  }
+  case Op::Narrow: {
+    // TODO
+    break;
+  }
+  case Op::View: {
+    // TODO
+    break;
+  }
+  case Op::Expand: {
+    // TODO
+    break;
+  }
+  case Op::Contiguous: {
+    // TODO
     break;
   }
   }
@@ -872,11 +968,26 @@ void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
 }
 
 void Tensor::accumulate(Tensor &parent, const Tensor &arriving) {
+  Tensor g = arriving;
+
+  // g has more dims than the parent: add the front one away
+  while (g.ndim() > parent.ndim()) {
+    g = g.sum(0);
+  }
+
+  // the parent has a 1 where g has more: add that dim up into a 1
+  for (index_t i = 0; i < parent.ndim(); i++) {
+    if (parent.shape_[i] == 1 && g.shape_[i] > 1) {
+      g = g.sum(i, true);
+    }
+  }
+
+  // same shape now, so store it, or add it to what's already there
   if (parent.autograd_->grad) {
     parent.autograd_->grad =
-        std::make_shared<Tensor>(*parent.autograd_->grad + arriving);
+        std::make_shared<Tensor>(*parent.autograd_->grad + g);
   } else {
-    parent.autograd_->grad = std::make_shared<Tensor>(arriving);
+    parent.autograd_->grad = std::make_shared<Tensor>(g);
   }
 }
 

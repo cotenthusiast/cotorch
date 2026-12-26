@@ -14,7 +14,37 @@ namespace cotorch {
 using kernels::Kernel;
 using kernels::KernelOptions;
 
-enum class Op { None, Add, Mul, MatMul };
+enum class Op {
+  None,
+  // elementwise
+  Add,
+  Sub,
+  Mul,
+  Div,
+  // unary
+  Neg,
+  Exp,
+  Log,
+  Sqrt,
+  Abs,
+  Relu,
+  // reductions
+  Sum,
+  SumDim,
+  Max,
+  MaxDim,
+  // linear algebra
+  MatMul,
+  // views and layout
+  Transpose,
+  Permute,
+  Unsqueeze,
+  Squeeze,
+  Narrow,
+  View,
+  Expand,
+  Contiguous,
+};
 
 struct AutogradInfo;
 class Tensor {
