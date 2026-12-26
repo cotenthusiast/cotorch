@@ -304,6 +304,7 @@ Tensor &Tensor::fill(float value) {
 }
 
 Tensor &Tensor::operator-=(const Tensor &other) {
+  // TODO: check the shapes match
   index_t size = numel();
   for (index_t i = 0; i < size; i++) {
     (*this)(unravel(i)) -= other(unravel(i));
@@ -561,6 +562,8 @@ bool Tensor::requires_grad() const { return autograd_->requires_grad; }
 void Tensor::set_requires_grad(bool flag) { autograd_->requires_grad = flag; }
 void Tensor::zero_grad() { autograd_->grad = nullptr; }
 void Tensor::backward() {
+  // TODO: throw if this graph has already been used
+  // TODO: turn recording back on if something throws
   recording = false;
 
   autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
