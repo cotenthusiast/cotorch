@@ -8,13 +8,62 @@ would take to build the machinery underneath it. The longer-term goal is
 to reproduce Amadeus (https://github.com/cotenthusiast/amadeus-counterpoint),
 my 77.8M-parameter chess transformer, using this framework.
 
+## Install
+
+```sh
+pip install cotorch
+```
+
+PyPI only has the source, so this compiles CoTorch on your machine. You need
+Python 3.12 or later and a C++20 compiler.
+
+For faster matrix multiplication, build for your own CPU. This build may not
+run on a different CPU.
+
+```sh
+CXXFLAGS="-march=native" pip install --no-cache-dir --force-reinstall cotorch
+```
+
+## Autograd
+
+```python
+import cotorch as ct
+
+x = ct.from_data([1.0, -2.0, 3.0], [3])
+x.requires_grad = True
+
+y = (x * x).sum()
+y.backward()
+
+print(y.item())  # 14.0
+print(x.grad)  # [2, -4, 6]
+```
+
 ## Status
 
 Float32 tensors support views, broadcasting, elementwise operations, reductions
 and matrix multiplication. Use `cotorch.from_buffer(array)` to copy data from
 NumPy and `numpy.asarray(tensor)` to view tensor data.
 
-Next steps are reverse-mode autograd, then training a small neural network.
+Reverse-mode autograd works for these operations:
+
+- `+`, `-`, `*` and `/`, between tensors (with broadcasting) or with a number
+- `relu()`
+- `sum()` and `mean()` over all elements
+- matrix multiplication (`@` or `matmul`), including batches
+
+The other operations have no gradients yet. This includes negation (`-x`),
+`exp`, `log`, `sqrt`, `abs`, `max`, `sum` and `mean` along a dimension, and
+view operations such as `transpose` and `reshape`. Using one silently stops the
+gradient there, so the gradients before it can be missing or wrong.
+
+Calling `backward()` twice on the same graph also gives wrong gradients.
+
+[corollary](https://github.com/cotenthusiast/corollary) uses CoTorch to train a
+784-128-10 network on Fashion-MNIST to 89.0% validation accuracy.
+
+Next steps are the remaining gradients, then cross-entropy, then a small
+transformer.
 
 ## Build and test
 
@@ -33,9 +82,8 @@ The default build is Release without `-march=native`. To rebuild the Python
 extension with the benchmark flags on GCC, run the following after installation.
 
 ```sh
-python -m pip install --force-reinstall --no-deps \
-  -Ccmake.define.CMAKE_CXX_FLAGS_RELEASE="-O3 -march=native -DNDEBUG" \
-  -Cbuild-dir=build/native .
+CXXFLAGS="-march=native" python -m pip install --no-cache-dir \
+  --force-reinstall --no-deps .
 python -m pytest -q
 ```
 
@@ -56,8 +104,8 @@ is also included, but it's currently slower than IKJ at every size tested.
 
 At 1024, IKJ ran 80.06× and 59.08× faster than naïve in the two passes.
 CoTorch excludes output allocation from timing. NumPy includes it.
-See the [benchmark method and results](benchmarks/results/cv-20261222/SUMMARY.md).
+See the [benchmark method and results](https://github.com/cotenthusiast/cotorch/blob/main/benchmarks/results/cv-20261222/SUMMARY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/cotenthusiast/cotorch/blob/main/LICENSE)
