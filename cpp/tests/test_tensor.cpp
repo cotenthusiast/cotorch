@@ -1253,6 +1253,84 @@ static bool test_matmul_mismatched_shapes() {
          rejects_matmul(Tensor({2, 2}), Tensor({2}));
 }
 
+// 20. elementwise walks over strided, offset, empty and broadcast inputs
+
+// Reads through select/item, so the checks don't depend on contiguous().
+static void read_values(const Tensor &t, std::vector<float> &out) {
+  if (t.ndim() == 0) {
+    out.push_back(t.item());
+    return;
+  }
+  for (index_t i = 0; i < t.shape()[0]; i++) {
+    read_values(t.select(0, i), out);
+  }
+}
+
+static bool reads(const Tensor &t, const std::vector<index_t> &shape,
+                  const std::vector<float> &expected) {
+  std::vector<float> values;
+  read_values(t, values);
+  return t.shape() == shape && values == expected;
+}
+
+static bool test_walk_scalar() {
+  Tensor t = Tensor::arange(5).select(0, 3); // 0-D, offset 3
+  return reads(t.contiguous(), {}, {3}) && reads(t.sum(), {}, {3}) &&
+         reads(t.max(), {}, {3}) && reads(t.neg(), {}, {-3}) &&
+         reads(t.add(t), {}, {6});
+}
+
+static bool test_walk_transposed() {
+  Tensor t = Tensor::from_data({1, 2, 3, 4, 5, 6}, {2, 3}).transpose();
+  // float addition is order dependent: logical order gives 1, memory order 2
+  Tensor order = Tensor::from_data({1e8f, -1e8f, 1, 1}, {2, 2}).transpose();
+  return reads(t.contiguous(), {3, 2}, {1, 4, 2, 5, 3, 6}) &&
+         reads(t.sum(), {}, {21}) && reads(order.sum(), {}, {1}) &&
+         reads(t.max(), {}, {6}) &&
+         reads(t.neg(), {3, 2}, {-1, -4, -2, -5, -3, -6}) &&
+         reads(t.add(t), {3, 2}, {2, 8, 4, 10, 6, 12});
+}
+
+static bool test_walk_narrowed() {
+  // large values outside the slice show up if the offset is ignored
+  Tensor base = Tensor::from_data(
+      {100, 100, 100, 100, 100, -4, -3, 100, 100, -2, -1, 100}, {3, 4});
+  Tensor t = base.narrow(0, 1, 2).narrow(1, 1, 2); // offset 5
+  return reads(t.contiguous(), {2, 2}, {-4, -3, -2, -1}) &&
+         reads(t.sum(), {}, {-10}) && reads(t.max(), {}, {-1}) &&
+         reads(t.neg(), {2, 2}, {4, 3, 2, 1}) &&
+         reads(t.add(t), {2, 2}, {-8, -6, -4, -2});
+}
+
+static bool test_walk_empty() {
+  // offset 6 is one past the end of the storage
+  Tensor t = Tensor::zeros({2, 3}).narrow(0, 2, 0);
+  Tensor u = Tensor::zeros({2, 3}).narrow(1, 3, 0); // not contiguous
+  try {
+    t.max();
+    return false;
+  } catch (const std::invalid_argument &) {
+  }
+  return reads(t.contiguous(), {0, 3}, {}) && reads(t.sum(), {}, {0}) &&
+         reads(t.neg(), {0, 3}, {}) && reads(t.add(t), {0, 3}, {}) &&
+         reads(u.contiguous(), {2, 0}, {}) && reads(u.sum(), {}, {0}) &&
+         reads(u.neg(), {2, 0}, {}) && reads(u.add(u), {2, 0}, {});
+}
+
+static bool test_walk_broadcast() {
+  Tensor base = Tensor::arange(6).reshape({2, 3});
+  Tensor column = base.narrow(1, 1, 1);           // {2, 1}: 1, 4
+  Tensor row = base.narrow(0, 1, 1);              // {1, 3}: 3, 4, 5
+  Tensor wide = column.expand({2, 3});            // 1 1 1 4 4 4
+  Tensor scalar = Tensor::arange(5).select(0, 2); // 0-D, offset 2
+  return reads(column.add(row), {2, 3}, {4, 5, 6, 7, 8, 9}) &&
+         reads(row.sub(column), {2, 3}, {2, 3, 4, -1, 0, 1}) &&
+         reads(base.transpose().mul(scalar), {3, 2}, {0, 6, 2, 8, 4, 10}) &&
+         reads(wide.contiguous(), {2, 3}, {1, 1, 1, 4, 4, 4}) &&
+         reads(wide.sum(), {}, {15}) && reads(wide.max(), {}, {4}) &&
+         reads(wide.neg(), {2, 3}, {-1, -1, -1, -4, -4, -4});
+}
+
 // main
 int main() {
   // Run the individual tests
@@ -1303,7 +1381,12 @@ int main() {
       {"test_matmul_singleton", test_matmul_singleton},
       {"test_matmul_outer_product", test_matmul_outer_product},
       {"test_matmul_non_contiguous", test_matmul_non_contiguous},
-      {"test_matmul_mismatched_shapes", test_matmul_mismatched_shapes}};
+      {"test_matmul_mismatched_shapes", test_matmul_mismatched_shapes},
+      {"test_walk_scalar", test_walk_scalar},
+      {"test_walk_transposed", test_walk_transposed},
+      {"test_walk_narrowed", test_walk_narrowed},
+      {"test_walk_empty", test_walk_empty},
+      {"test_walk_broadcast", test_walk_broadcast}};
 
   int failures = 0;
   for (const Test &test : tests) {
