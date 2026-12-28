@@ -329,10 +329,18 @@ Tensor &Tensor::fill(float value) {
 }
 
 Tensor &Tensor::operator-=(const Tensor &other) {
-  // TODO: check the shapes match
+  if (shape_ != other.shape_) {
+    throw std::invalid_argument("operator-=: shapes must match");
+  }
   index_t size = numel();
+  index_t pos = offset_;
+  index_t other_pos = other.offset_;
+  std::vector<index_t> idx(ndim());
+  std::vector<index_t> other_idx(ndim());
   for (index_t i = 0; i < size; i++) {
-    (*this)(unravel(i)) -= other(unravel(i));
+    (*memory_)[pos] -= (*other.memory_)[other_pos];
+    advance(idx, pos, shape_, stride_);
+    advance(other_idx, other_pos, other.shape_, other.stride_);
   }
   return *this;
 }
