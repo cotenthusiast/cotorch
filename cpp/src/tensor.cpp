@@ -1,7 +1,9 @@
 #include "cotorch/tensor.hpp"
+#include "cotorch/matmul.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -21,6 +23,25 @@ index_t checked_product(index_t a, index_t b) {
     throw std::overflow_error("shape product exceeds index range");
   }
   return a * b;
+}
+
+void advance(std::vector<index_t> &idx, index_t &pos,
+             const std::vector<index_t> &shape,
+             const std::vector<index_t> &stride) {
+  if (shape.empty())
+    return;
+  index_t d = std::ssize(shape) - 1;
+  idx[d]++;
+  pos += stride[d];
+  while (d >= 0 && idx[d] == shape[d]) {
+    idx[d] = 0;
+    pos -= shape[d] * stride[d];
+    d--;
+    if (d >= 0) {
+      idx[d]++;
+      pos += stride[d];
+    }
+  }
 }
 } // namespace
 
@@ -297,8 +318,12 @@ float &Tensor::operator()(std::vector<index_t> idx) {
 
 Tensor &Tensor::fill(float value) {
   index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
   for (index_t i = 0; i < size; i++) {
-    (*this)(unravel(i)) = value;
+    (*memory_)[pos] = value;
+
+    advance(idx, pos, shape_, stride_);
   }
   return *this;
 }
