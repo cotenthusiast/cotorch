@@ -281,8 +281,11 @@ Tensor Tensor::contiguous() const {
     return *this;
   index_t new_size = numel();
   std::vector<float> buf(static_cast<std::size_t>(new_size));
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
   for (index_t i = 0; i < new_size; i++) {
-    buf[i] = (*this)(unravel(i));
+    buf[i] = (*memory_)[pos];
+    advance(idx, pos, shape_, stride_);
   }
   auto storage = std::make_shared<std::vector<float>>(std::move(buf));
   Tensor tensor = Tensor(storage, shape_, ideal_strides(shape_), 0);
@@ -420,8 +423,12 @@ Tensor Tensor::relu() const {
 
 Tensor Tensor::sum() const {
   float sum = 0.0f;
-  for (index_t i = 0; i < numel(); i++) {
-    sum += (*this)(unravel(i));
+  index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
+  for (index_t i = 0; i < size; i++) {
+    sum += (*memory_)[pos];
+    advance(idx, pos, shape_, stride_);
   }
   Tensor result = Tensor::full({}, sum);
   record(result, {*this}, Op::Sum);
@@ -461,9 +468,13 @@ Tensor Tensor::max() const {
   if (numel() == 0) {
     throw std::invalid_argument("max: cannot reduce an empty tensor");
   }
-  float max = (*this)(unravel(0));
-  for (index_t i = 1; i < numel(); i++) {
-    max = std::max(max, (*this)(unravel(i)));
+  index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
+  float max = (*memory_)[pos];
+  for (index_t i = 1; i < size; i++) {
+    advance(idx, pos, shape_, stride_);
+    max = std::max(max, (*memory_)[pos]);
   }
   return Tensor::full({}, max);
 }
