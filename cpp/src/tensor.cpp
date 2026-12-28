@@ -487,10 +487,10 @@ Tensor Tensor::max() const {
   return Tensor::full({}, max);
 }
 Tensor Tensor::max(index_t dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
   if (shape_[dim] == 0) {
     throw std::invalid_argument("max: cannot reduce an empty dimension");
   }
-  dim = normalize_dim(dim, ndim());
 
   std::vector<index_t> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
@@ -523,10 +523,10 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
 }
 Tensor Tensor::argmax() const { return flatten().argmax(0); }
 Tensor Tensor::argmax(index_t dim, bool keepdim) const {
+  dim = normalize_dim(dim, ndim());
   if (shape_[dim] == 0) {
     throw std::invalid_argument("argmax: cannot reduce an empty dimension");
   }
-  dim = normalize_dim(dim, ndim());
 
   std::vector<index_t> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
@@ -788,15 +788,12 @@ Tensor Tensor::binary_op(const Tensor &other, float (*op)(float, float)) const {
   index_t size = numel(new_shape);
   index_t pos1 = t1.offset_;
   index_t pos2 = t2.offset_;
-  index_t pos3 = t3.offset_;
   std::vector<index_t> idx1(new_shape.size());
   std::vector<index_t> idx2(new_shape.size());
-  std::vector<index_t> idx3(new_shape.size());
   for (index_t i = 0; i < size; i++) {
-    (*t3.memory_)[pos3] = op((*t1.memory_)[pos1], (*t2.memory_)[pos2]);
+    (*t3.memory_)[i] = op((*t1.memory_)[pos1], (*t2.memory_)[pos2]);
     advance(idx1, pos1, t1.shape_, t1.stride_);
     advance(idx2, pos2, t2.shape_, t2.stride_);
-    advance(idx3, pos3, t3.shape_, t3.stride_);
   }
 
   return t3;
@@ -807,13 +804,10 @@ Tensor Tensor::unary_op(float (*op)(float)) const {
 
   index_t size = numel();
   index_t pos = offset_;
-  index_t t2_pos = t2.offset_;
   std::vector<index_t> idx(ndim());
-  std::vector<index_t> t2_idx(ndim());
   for (index_t i = 0; i < size; i++) {
-    (*t2.memory_)[t2_pos] = op((*memory_)[pos]);
+    (*t2.memory_)[i] = op((*memory_)[pos]);
     advance(idx, pos, shape_, stride_);
-    advance(t2_idx, t2_pos, t2.shape_, t2.stride_);
   }
 
   return t2;
