@@ -1,7 +1,9 @@
 #include "cotorch/tensor.hpp"
+#include "cotorch/matmul.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -21,6 +23,25 @@ index_t checked_product(index_t a, index_t b) {
     throw std::overflow_error("shape product exceeds index range");
   }
   return a * b;
+}
+
+void advance(std::vector<index_t> &idx, index_t &pos,
+             const std::vector<index_t> &shape,
+             const std::vector<index_t> &stride) {
+  if (shape.empty())
+    return;
+  index_t d = std::ssize(shape) - 1;
+  idx[d]++;
+  pos += stride[d];
+  while (d >= 0 && idx[d] == shape[d]) {
+    idx[d] = 0;
+    pos -= shape[d] * stride[d];
+    d--;
+    if (d >= 0) {
+      idx[d]++;
+      pos += stride[d];
+    }
+  }
 }
 } // namespace
 
@@ -260,8 +281,11 @@ Tensor Tensor::contiguous() const {
     return *this;
   index_t new_size = numel();
   std::vector<float> buf(static_cast<std::size_t>(new_size));
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
   for (index_t i = 0; i < new_size; i++) {
-    buf[i] = (*this)(unravel(i));
+    buf[i] = (*memory_)[pos];
+    advance(idx, pos, shape_, stride_);
   }
   auto storage = std::make_shared<std::vector<float>>(std::move(buf));
   Tensor tensor = Tensor(storage, shape_, ideal_strides(shape_), 0);
@@ -297,17 +321,29 @@ float &Tensor::operator()(std::vector<index_t> idx) {
 
 Tensor &Tensor::fill(float value) {
   index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
   for (index_t i = 0; i < size; i++) {
-    (*this)(unravel(i)) = value;
+    (*memory_)[pos] = value;
+
+    advance(idx, pos, shape_, stride_);
   }
   return *this;
 }
 
 Tensor &Tensor::operator-=(const Tensor &other) {
-  // TODO: check the shapes match
+  if (shape_ != other.shape_) {
+    throw std::invalid_argument("operator-=: shapes must match");
+  }
   index_t size = numel();
+  index_t pos = offset_;
+  index_t other_pos = other.offset_;
+  std::vector<index_t> idx(ndim());
+  std::vector<index_t> other_idx(ndim());
   for (index_t i = 0; i < size; i++) {
-    (*this)(unravel(i)) -= other(unravel(i));
+    (*memory_)[pos] -= (*other.memory_)[other_pos];
+    advance(idx, pos, shape_, stride_);
+    advance(other_idx, other_pos, other.shape_, other.stride_);
   }
   return *this;
 }
@@ -387,30 +423,41 @@ Tensor Tensor::relu() const {
 
 Tensor Tensor::sum() const {
   float sum = 0.0f;
-  for (index_t i = 0; i < numel(); i++) {
-    sum += (*this)(unravel(i));
+  index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
+  for (index_t i = 0; i < size; i++) {
+    sum += (*memory_)[pos];
+    advance(idx, pos, shape_, stride_);
   }
   Tensor result = Tensor::full({}, sum);
   record(result, {*this}, Op::Sum);
   return result;
 }
+
 Tensor Tensor::sum(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
 
   std::vector<index_t> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
 
+  std::vector<index_t> new_stride = stride_;
+  new_stride.erase(new_stride.begin() + dim);
+
+  std::vector<index_t> idx(ndim() - 1);
+
   Tensor out = Tensor::zeros(new_shape);
 
+  index_t pos = offset_;
   for (index_t i = 0; i < out.numel(); i++) {
     float total = 0.0f;
-    std::vector<index_t> idx = out.unravel(i);
+    index_t inner = pos;
     for (index_t k = 0; k < shape_[dim]; k++) {
-      std::vector<index_t> in_idx = idx;
-      in_idx.insert(in_idx.begin() + dim, k);
-      total += (*this)(in_idx);
+      total += (*memory_)[inner];
+      inner += stride_[dim];
     }
-    out(idx) = total;
+    (*out.memory_)[i] = total;
+    advance(idx, pos, new_shape, new_stride);
   }
 
   if (keepdim) {
@@ -419,6 +466,7 @@ Tensor Tensor::sum(index_t dim, bool keepdim) const {
 
   return out;
 }
+
 Tensor Tensor::mean() const { return sum().div(numel()); }
 Tensor Tensor::mean(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
@@ -428,9 +476,13 @@ Tensor Tensor::max() const {
   if (numel() == 0) {
     throw std::invalid_argument("max: cannot reduce an empty tensor");
   }
-  float max = (*this)(unravel(0));
-  for (index_t i = 1; i < numel(); i++) {
-    max = std::max(max, (*this)(unravel(i)));
+  index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
+  float max = (*memory_)[pos];
+  for (index_t i = 1; i < size; i++) {
+    advance(idx, pos, shape_, stride_);
+    max = std::max(max, (*memory_)[pos]);
   }
   return Tensor::full({}, max);
 }
@@ -443,19 +495,24 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
   std::vector<index_t> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
 
+  std::vector<index_t> new_stride = stride_;
+  new_stride.erase(new_stride.begin() + dim);
+
+  std::vector<index_t> idx(ndim() - 1);
+
   Tensor out = Tensor::zeros(new_shape);
 
+  index_t pos = offset_;
   for (index_t i = 0; i < out.numel(); i++) {
-    std::vector<index_t> idx = out.unravel(i);
-    std::vector<index_t> in_idx = idx;
-    in_idx.insert(in_idx.begin() + dim, 0);
-    float max = (*this)(in_idx);
+    index_t inner = pos;
+    float max = (*memory_)[inner];
+    inner += stride_[dim];
     for (index_t k = 1; k < shape_[dim]; k++) {
-      std::vector<index_t> in_idx = idx;
-      in_idx.insert(in_idx.begin() + dim, k);
-      max = std::max((*this)(in_idx), max);
+      max = std::max(max, (*memory_)[inner]);
+      inner += stride_[dim];
     }
-    out(idx) = max;
+    (*out.memory_)[i] = max;
+    advance(idx, pos, new_shape, new_stride);
   }
 
   if (keepdim) {
@@ -474,24 +531,28 @@ Tensor Tensor::argmax(index_t dim, bool keepdim) const {
   std::vector<index_t> new_shape = shape_;
   new_shape.erase(new_shape.begin() + dim);
 
+  std::vector<index_t> new_stride = stride_;
+  new_stride.erase(new_stride.begin() + dim);
+
+  std::vector<index_t> idx(ndim() - 1);
+
   Tensor out = Tensor::zeros(new_shape);
 
+  index_t pos = offset_;
   for (index_t i = 0; i < out.numel(); i++) {
-    std::vector<index_t> idx = out.unravel(i);
-    std::vector<index_t> in_idx = idx;
-    in_idx.insert(in_idx.begin() + dim, 0);
-    float max = (*this)(in_idx);
-    index_t best_k = 0;
+    index_t inner = pos;
+    float max = (*memory_)[inner];
+    index_t max_index = 0;
+    inner += stride_[dim];
     for (index_t k = 1; k < shape_[dim]; k++) {
-      std::vector<index_t> in_idx = idx;
-      in_idx.insert(in_idx.begin() + dim, k);
-      float value = (*this)(in_idx);
-      if (value > max) {
-        max = value;
-        best_k = k;
+      if (max != std::max(max, (*memory_)[inner])) {
+        max_index = k;
+        max = (*memory_)[inner];
       }
+      inner += stride_[dim];
     }
-    out(idx) = static_cast<float>(best_k);
+    (*out.memory_)[i] = max_index;
+    advance(idx, pos, new_shape, new_stride);
   }
 
   if (keepdim) {
@@ -724,9 +785,15 @@ Tensor Tensor::binary_op(const Tensor &other, float (*op)(float, float)) const {
 
   Tensor t3 = Tensor::zeros(new_shape);
 
-  for (index_t i = 0; i < numel(new_shape); i++) {
-    std::vector<index_t> idx = t3.unravel(i);
-    t3(idx) = op(t1(idx), t2(idx));
+  index_t size = numel(new_shape);
+  index_t pos1 = t1.offset_;
+  index_t pos2 = t2.offset_;
+  std::vector<index_t> idx1(new_shape.size());
+  std::vector<index_t> idx2(new_shape.size());
+  for (index_t i = 0; i < size; i++) {
+    (*t3.memory_)[i] = op((*t1.memory_)[pos1], (*t2.memory_)[pos2]);
+    advance(idx1, pos1, t1.shape_, t1.stride_);
+    advance(idx2, pos2, t2.shape_, t2.stride_);
   }
 
   return t3;
@@ -735,9 +802,12 @@ Tensor Tensor::binary_op(const Tensor &other, float (*op)(float, float)) const {
 Tensor Tensor::unary_op(float (*op)(float)) const {
   Tensor t2 = Tensor::zeros(shape_);
 
-  for (index_t i = 0; i < numel(); i++) {
-    std::vector<index_t> idx = t2.unravel(i);
-    t2(idx) = op((*this)(idx));
+  index_t size = numel();
+  index_t pos = offset_;
+  std::vector<index_t> idx(ndim());
+  for (index_t i = 0; i < size; i++) {
+    (*t2.memory_)[i] = op((*memory_)[pos]);
+    advance(idx, pos, shape_, stride_);
   }
 
   return t2;
