@@ -1,0 +1,211 @@
+#include "cotorch/tensor.hpp"
+#include <algorithm>
+#include <memory>
+#include <stdexcept>
+#include <unordered_set>
+#include <vector>
+
+namespace cotorch {
+
+namespace {
+bool recording = true;
+}
+
+// ---------- autograd ----------
+
+Tensor Tensor::grad() const {
+  if (!autograd_->grad)
+    throw std::runtime_error("no gradient yet, call backward() first");
+  return *autograd_->grad;
+}
+
+bool Tensor::requires_grad() const { return autograd_->requires_grad; }
+void Tensor::set_requires_grad(bool flag) { autograd_->requires_grad = flag; }
+void Tensor::zero_grad() { autograd_->grad = nullptr; }
+void Tensor::backward() {
+  // TODO: throw if this graph has already been used
+  // TODO: turn recording back on if something throws
+  recording = false;
+
+  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
+
+  std::vector<Tensor> path;
+  std::unordered_set<AutogradInfo *> seen;
+
+  topo(path, seen);
+
+  std::reverse(path.begin(), path.end());
+
+  for (auto &t : path) {
+    t.propagate();
+  }
+
+  recording = true;
+}
+
+// ---------- autograd helpers ----------
+
+void Tensor::topo(std::vector<Tensor> &path,
+                  std::unordered_set<AutogradInfo *> &seen) {
+  if (!seen.contains(autograd_.get())) {
+    for (auto &p : autograd_->parents) {
+      p.topo(path, seen);
+    }
+    path.push_back(*this);
+    seen.insert(autograd_.get());
+  }
+}
+
+void Tensor::propagate() {
+  switch (autograd_->op) {
+  case Op::None: {
+    break;
+  }
+  case Op::Add: {
+    accumulate(autograd_->parents[0], (*autograd_->grad));
+    accumulate(autograd_->parents[1], (*autograd_->grad));
+    break;
+  }
+  case Op::Sub: {
+    accumulate(autograd_->parents[0], *autograd_->grad);
+    accumulate(autograd_->parents[1], -(*autograd_->grad));
+    break;
+  }
+  case Op::Mul: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad) * autograd_->parents[1]);
+    accumulate(autograd_->parents[1],
+               (*autograd_->grad) * autograd_->parents[0]);
+    break;
+  }
+  case Op::Div: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad) / autograd_->parents[1]);
+    accumulate(autograd_->parents[1],
+               -(*autograd_->grad * autograd_->parents[0]) /
+                   (autograd_->parents[1] * autograd_->parents[1]));
+    break;
+  }
+  case Op::Neg: {
+    // TODO
+    break;
+  }
+  case Op::Exp: {
+    // TODO
+    break;
+  }
+  case Op::Log: {
+    // TODO
+    break;
+  }
+  case Op::Sqrt: {
+    // TODO
+    break;
+  }
+  case Op::Abs: {
+    // TODO
+    break;
+  }
+  case Op::Relu: {
+    Tensor mask = autograd_->parents[0].unary_op(
+        [](float x) { return x > 0 ? 1.0f : 0.0f; });
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
+    break;
+  }
+  case Op::Sum: {
+    accumulate(autograd_->parents[0],
+               (*autograd_->grad).expand(autograd_->parents[0].shape()));
+    break;
+  }
+  case Op::SumDim: {
+    // TODO
+    break;
+  }
+  case Op::Max: {
+    // TODO
+    break;
+  }
+  case Op::MaxDim: {
+    // TODO
+    break;
+  }
+  case Op::MatMul: {
+    accumulate(autograd_->parents[0],
+               autograd_->grad->matmul(autograd_->parents[1].transpose()));
+    accumulate(autograd_->parents[1],
+               autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    break;
+  }
+  case Op::Transpose: {
+    // TODO
+    break;
+  }
+  case Op::Permute: {
+    // TODO
+    break;
+  }
+  case Op::Unsqueeze: {
+    // TODO
+    break;
+  }
+  case Op::Squeeze: {
+    // TODO
+    break;
+  }
+  case Op::Narrow: {
+    // TODO
+    break;
+  }
+  case Op::View: {
+    // TODO
+    break;
+  }
+  case Op::Expand: {
+    // TODO
+    break;
+  }
+  case Op::Contiguous: {
+    // TODO
+    break;
+  }
+  }
+}
+
+void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
+  if (!recording) {
+    return;
+  }
+  for (auto &p : parents) {
+    if (p.autograd_->requires_grad) {
+      result.autograd_->parents = parents;
+      result.autograd_->op = op;
+      result.autograd_->requires_grad = true;
+    }
+  }
+}
+
+void Tensor::accumulate(Tensor &parent, const Tensor &arriving) {
+  Tensor g = arriving;
+
+  // g has more dims than the parent: add the front one away
+  while (g.ndim() > parent.ndim()) {
+    g = g.sum(0);
+  }
+
+  // the parent has a 1 where g has more: add that dim up into a 1
+  for (index_t i = 0; i < parent.ndim(); i++) {
+    if (parent.shape_[i] == 1 && g.shape_[i] > 1) {
+      g = g.sum(i, true);
+    }
+  }
+
+  // same shape now, so store it, or add it to what's already there
+  if (parent.autograd_->grad) {
+    parent.autograd_->grad =
+        std::make_shared<Tensor>(*parent.autograd_->grad + g);
+  } else {
+    parent.autograd_->grad = std::make_shared<Tensor>(g);
+  }
+}
+
+} // namespace cotorch

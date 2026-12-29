@@ -28,7 +28,13 @@ add_library(cotorch_matmul STATIC src/matmul.cpp)
 set_target_properties(cotorch_matmul PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cotorch_matmul PUBLIC include)
 
-add_library(cotorch_tensor STATIC src/tensor.cpp)
+add_library(cotorch_tensor STATIC
+  src/tensor.cpp
+  src/views.cpp
+  src/ops.cpp
+  src/reductions.cpp
+  src/linalg.cpp
+  src/autograd.cpp)
 set_target_properties(cotorch_tensor PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cotorch_tensor PUBLIC include)
 target_link_libraries(cotorch_tensor PUBLIC cotorch_matmul)

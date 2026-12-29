@@ -141,6 +141,29 @@ def test_reductions_in_logical_order(name):
     )
 
 
+# NaN in the middle (twice), first, last, and one row without any.
+NAN_ROWS = np.array(
+    [[1, np.nan, 9, np.nan], [np.nan, 2, 3, 4], [5, 1, 2, np.nan], [3, 7, 7, 2]],
+    dtype=np.float32,
+)
+
+
+@pytest.mark.parametrize("name", ["max", "argmax"])
+def test_reductions_with_nan(name):
+    result = getattr(ct.from_buffer(NAN_ROWS), name)
+    reference = getattr(NAN_ROWS, name)
+    np.testing.assert_array_equal(result().item(), reference())
+    for dim in (0, 1):
+        np.testing.assert_array_equal(np.asarray(result(dim)), reference(axis=dim))
+
+
+def test_relu_keeps_nan():
+    a = np.array([np.nan, -2, 0, 3], dtype=np.float32)
+    np.testing.assert_array_equal(
+        np.asarray(ct.from_buffer(a).relu()), np.maximum(a, 0)
+    )
+
+
 @pytest.mark.parametrize("name", ["max", "argmax"])
 def test_empty_reductions(name):
     reduce = getattr(ct.zeros([0, 2]), name)
