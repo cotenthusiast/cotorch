@@ -67,7 +67,7 @@ Tensor Tensor::abs() const {
   return unary_op([](float x) { return std::abs(x); });
 }
 Tensor Tensor::relu() const {
-  Tensor result = unary_op([](float x) { return x > 0 ? x : 0.0f; });
+  Tensor result = unary_op([](float x) { return x <= 0 ? 0.0f : x; });
   record(result, {*this}, Op::Relu);
   return result;
 }

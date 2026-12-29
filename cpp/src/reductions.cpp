@@ -34,9 +34,9 @@ Tensor Tensor::sum(index_t dim, bool keepdim) const {
   std::vector<index_t> idx(ndim() - 1);
 
   Tensor out = Tensor::zeros(new_shape);
-
+  index_t size = out.numel();
   index_t pos = offset_;
-  for (index_t i = 0; i < out.numel(); i++) {
+  for (index_t i = 0; i < size; i++) {
     float total = 0.0f;
     index_t inner = pos;
     for (index_t k = 0; k < shape_[dim]; k++) {
@@ -91,9 +91,9 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
   std::vector<index_t> idx(ndim() - 1);
 
   Tensor out = Tensor::zeros(new_shape);
-
+  index_t size = out.numel();
   index_t pos = offset_;
-  for (index_t i = 0; i < out.numel(); i++) {
+  for (index_t i = 0; i < size; i++) {
     index_t inner = pos;
     float max = (*memory_)[inner];
     inner += stride_[dim];
@@ -130,9 +130,9 @@ Tensor Tensor::argmax(index_t dim, bool keepdim) const {
   std::vector<index_t> idx(ndim() - 1);
 
   Tensor out = Tensor::zeros(new_shape);
-
+  index_t size = out.numel();
   index_t pos = offset_;
-  for (index_t i = 0; i < out.numel(); i++) {
+  for (index_t i = 0; i < size; i++) {
     index_t inner = pos;
     float max = (*memory_)[inner];
     index_t max_index = 0;
