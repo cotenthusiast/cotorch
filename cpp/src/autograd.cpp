@@ -87,23 +87,31 @@ void Tensor::propagate() {
     break;
   }
   case Op::Neg: {
-    // TODO
+    accumulate(autograd_->parents[0], -(*autograd_->grad));
     break;
   }
   case Op::Exp: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad * (*this));
     break;
   }
   case Op::Log: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad / autograd_->parents[0]);
     break;
   }
   case Op::Sqrt: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad / (*this * 2.0f));
     break;
   }
   case Op::Abs: {
-    // TODO
+    Tensor mask = autograd_->parents[0].unary_op([](float x) {
+      if (x > 0) {
+        return 1.0f;
+      } else if (x < 0) {
+        return -1.0f;
+      }
+      return 0.0f;
+    });
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
     break;
   }
   case Op::Relu: {

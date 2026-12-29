@@ -52,19 +52,29 @@ Tensor Tensor::operator-() const { return neg(); } // negation
 // ---------- unary ----------
 
 Tensor Tensor::neg() const {
-  return unary_op([](float x) { return -x; });
+  Tensor result = unary_op([](float x) { return -x; });
+  record(result, {*this}, Op::Neg);
+  return result;
 }
 Tensor Tensor::exp() const {
-  return unary_op([](float x) { return std::exp(x); });
+  Tensor result = unary_op([](float x) { return std::exp(x); });
+  record(result, {*this}, Op::Exp);
+  return result;
 }
 Tensor Tensor::log() const {
-  return unary_op([](float x) { return std::log(x); });
+  Tensor result = unary_op([](float x) { return std::log(x); });
+  record(result, {*this}, Op::Log);
+  return result;
 }
 Tensor Tensor::sqrt() const {
-  return unary_op([](float x) { return std::sqrt(x); });
+  Tensor result = unary_op([](float x) { return std::sqrt(x); });
+  record(result, {*this}, Op::Sqrt);
+  return result;
 }
 Tensor Tensor::abs() const {
-  return unary_op([](float x) { return std::abs(x); });
+  Tensor result = unary_op([](float x) { return std::abs(x); });
+  record(result, {*this}, Op::Abs);
+  return result;
 }
 Tensor Tensor::relu() const {
   Tensor result = unary_op([](float x) { return x <= 0 ? 0.0f : x; });
