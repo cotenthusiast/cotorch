@@ -482,7 +482,10 @@ Tensor Tensor::max() const {
   float max = (*memory_)[pos];
   for (index_t i = 1; i < size; i++) {
     advance(idx, pos, shape_, stride_);
-    max = std::max(max, (*memory_)[pos]);
+    float value = (*memory_)[pos];
+    if (value > max || std::isnan(value)) {
+      max = value;
+    }
   }
   return Tensor::full({}, max);
 }
@@ -508,7 +511,10 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
     float max = (*memory_)[inner];
     inner += stride_[dim];
     for (index_t k = 1; k < shape_[dim]; k++) {
-      max = std::max(max, (*memory_)[inner]);
+      float value = (*memory_)[inner];
+      if (value > max || std::isnan(value)) {
+        max = value;
+      }
       inner += stride_[dim];
     }
     (*out.memory_)[i] = max;
@@ -545,7 +551,8 @@ Tensor Tensor::argmax(index_t dim, bool keepdim) const {
     index_t max_index = 0;
     inner += stride_[dim];
     for (index_t k = 1; k < shape_[dim]; k++) {
-      if (max != std::max(max, (*memory_)[inner])) {
+      float value = (*memory_)[inner];
+      if (value > max || (std::isnan(value) && !std::isnan(max))) {
         max_index = k;
         max = (*memory_)[inner];
       }
