@@ -112,6 +112,15 @@ int main() {
   const Tensor col = Tensor::from_data({2, -1.5f}, {2, 1});
   const Tensor one = Tensor::from_data({2}, {});
 
+  // 3D, all 24 numbers different, so max has no ties.
+  std::vector<float> c(24);
+  for (std::size_t i = 0; i < c.size(); i++) {
+    c[i] = 0.5f * static_cast<float>(static_cast<int>(i * 7 % 24) - 11);
+  }
+  const Tensor cube = Tensor::from_data(c, {2, 3, 4});
+  const Tensor gaps = Tensor::from_data({1.5f, -2, 3, 0.5f, -1, 2.5f},
+                                        {1, 3, 1, 2});
+
   // Fresh copies, so tests don't share gradients.
   auto run = [](const char *name, const Fn &fn, const Inputs &in) {
     Inputs fresh;
@@ -140,6 +149,42 @@ int main() {
   run("matmul", [](const Inputs &t) { return t[0].matmul(t[1]); }, {a, right});
   run("sum", [](const Inputs &t) { return t[0].sum(); }, {a});
   run("mean", [](const Inputs &t) { return t[0].mean(); }, {a});
+
+  std::printf("-- views and layout\n");
+  run("view", [](const Inputs &t) { return t[0].view({4, 6}); }, {cube});
+  run("unsqueeze", [](const Inputs &t) { return t[0].unsqueeze(1); }, {cube});
+  run("squeeze(dim)", [](const Inputs &t) { return t[0].squeeze(2); }, {gaps});
+  run("squeeze()", [](const Inputs &t) { return t[0].squeeze(); }, {gaps});
+  run("contiguous (transposed)",
+      [](const Inputs &t) { return t[0].transpose(0, 2).contiguous(); },
+      {cube});
+  run("expand {3} to {2, 3}",
+      [](const Inputs &t) { return t[0].expand({2, 3}); }, {row});
+  run("expand {2, 1} to {2, 3}",
+      [](const Inputs &t) { return t[0].expand({2, 3}); }, {col});
+  run("transpose", [](const Inputs &t) { return t[0].transpose(0, 2); },
+      {cube});
+  run("permute", [](const Inputs &t) { return t[0].permute({2, 0, 1}); },
+      {cube});
+  run("narrow", [](const Inputs &t) { return t[0].narrow(1, 1, 2); }, {cube});
+  run("select", [](const Inputs &t) { return t[0].select(1, 2); }, {cube});
+  run("reshape (transposed)",
+      [](const Inputs &t) { return t[0].transpose(0, 2).reshape({6, 4}); },
+      {cube});
+  run("flatten (transposed)",
+      [](const Inputs &t) { return t[0].transpose(0, 2).flatten(); }, {cube});
+
+  std::printf("-- reductions along a dim\n");
+  run("sum(dim)", [](const Inputs &t) { return t[0].sum(1); }, {cube});
+  run("sum(dim, keepdim)", [](const Inputs &t) { return t[0].sum(1, true); },
+      {cube});
+  run("mean(dim)", [](const Inputs &t) { return t[0].mean(1); }, {cube});
+  run("mean(dim, keepdim)", [](const Inputs &t) { return t[0].mean(1, true); },
+      {cube});
+  run("max()", [](const Inputs &t) { return t[0].max(); }, {cube});
+  run("max(dim)", [](const Inputs &t) { return t[0].max(1); }, {cube});
+  run("max(dim, keepdim)", [](const Inputs &t) { return t[0].max(1, true); },
+      {cube});
 
   std::printf("-- broadcasting\n");
   run("{2, 3} + {3}", [](const Inputs &t) { return t[0] + t[1]; }, {a, row});

@@ -10,3 +10,7 @@ add_test(NAME test_matmul COMMAND test_matmul)
 add_executable(test_tensor test_tensor.cpp)
 target_link_libraries(test_tensor PRIVATE cotorch_tensor)
 add_test(NAME test_tensor COMMAND test_tensor)
+
+add_executable(test_autograd test_autograd.cpp)
+target_link_libraries(test_autograd PRIVATE cotorch_tensor)
+add_test(NAME test_autograd COMMAND test_autograd)
