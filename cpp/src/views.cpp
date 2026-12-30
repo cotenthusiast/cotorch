@@ -20,6 +20,7 @@ Tensor Tensor::transpose(index_t dim1, index_t dim2) const {
   std::swap(new_shape[dim1], new_shape[dim2]);
   std::swap(new_stride[dim1], new_stride[dim2]);
   Tensor tensor = Tensor(memory_, new_shape, new_stride, offset_);
+  record(tensor, {*this}, Op::Transpose, {dim1, dim2});
   return tensor;
 }
 

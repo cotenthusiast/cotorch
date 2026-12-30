@@ -146,7 +146,9 @@ void Tensor::propagate() {
     break;
   }
   case Op::Transpose: {
-    // TODO
+    accumulate(
+        autograd_->parents[0],
+        autograd_->grad->transpose(autograd_->args[0], autograd_->args[1]));
     break;
   }
   case Op::Permute: {
