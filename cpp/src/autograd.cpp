@@ -127,7 +127,9 @@ void Tensor::propagate() {
     break;
   }
   case Op::SumDim: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               (autograd_->grad->unsqueeze(autograd_->args[0])
+                    .expand(autograd_->parents[0].shape())));
     break;
   }
   case Op::Max: {

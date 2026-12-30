@@ -46,6 +46,7 @@ Tensor Tensor::sum(index_t dim, bool keepdim) const {
     (*out.memory_)[i] = total;
     advance(idx, pos, new_shape, new_stride);
   }
+  record(out, {*this}, Op::SumDim, {dim});
 
   if (keepdim) {
     out = out.unsqueeze(dim);
