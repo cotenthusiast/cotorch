@@ -57,6 +57,10 @@ void Tensor::backward() {
   recording = true;
 }
 
+Tensor Tensor::detach() const {
+  return Tensor(memory_, shape_, stride_, offset_);
+}
+
 // ---------- autograd helpers ----------
 
 void Tensor::topo(std::vector<Tensor> &path,

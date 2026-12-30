@@ -163,6 +163,7 @@ public:
   void set_requires_grad(bool flag);
   void zero_grad();
   void backward();
+  Tensor detach() const;
 
 private:
   // ---------- data ----------
