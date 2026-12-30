@@ -173,11 +173,11 @@ void Tensor::propagate() {
     break;
   }
   case Op::Expand: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad);
     break;
   }
   case Op::Contiguous: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad);
     break;
   }
   }

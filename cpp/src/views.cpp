@@ -167,7 +167,9 @@ Tensor Tensor::expand(std::vector<index_t> new_shape) const {
       }
     }
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Expand);
+  return result;
 }
 
 // ---------- layout ----------
@@ -184,6 +186,7 @@ Tensor Tensor::contiguous() const {
   }
   auto storage = std::make_shared<std::vector<float>>(std::move(buf));
   Tensor tensor = Tensor(storage, shape_, ideal_strides(shape_), 0);
+  record(tensor, {*this}, Op::Contiguous);
   return tensor;
 }
 
