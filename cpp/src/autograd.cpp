@@ -46,7 +46,12 @@ void Tensor::backward() {
     if (t.autograd_->op != Op::None) {
       t.autograd_->used = true;
     }
-    t.propagate();
+    try {
+      t.propagate();
+    } catch (...) {
+      recording = true;
+      throw;
+    }
   }
 
   recording = true;
