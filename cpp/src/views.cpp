@@ -36,8 +36,9 @@ Tensor Tensor::unsqueeze(index_t dim) const {
   } else {
     new_stride.insert(new_stride.begin() + dim, 1);
   }
-
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Unsqueeze, shape_);
+  return result;
 }
 
 Tensor Tensor::squeeze(index_t dim) const {
@@ -55,7 +56,9 @@ Tensor Tensor::squeeze(index_t dim) const {
       new_stride.begin() +
       dim); // removes the element at position dim, shifts the rest left
 
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Squeeze, shape_);
+  return result;
 }
 
 Tensor Tensor::squeeze() const {
@@ -67,7 +70,9 @@ Tensor Tensor::squeeze() const {
       new_stride.push_back(stride_[i]);
     }
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Squeeze, shape_);
+  return result;
 }
 
 Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {

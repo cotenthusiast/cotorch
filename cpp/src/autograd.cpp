@@ -154,11 +154,13 @@ void Tensor::propagate() {
     break;
   }
   case Op::Unsqueeze: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Squeeze: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Narrow: {
