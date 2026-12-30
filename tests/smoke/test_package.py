@@ -23,6 +23,7 @@ def test_public_api_is_only_what_is_declared():
         "randn",
         "manual_seed",
         "matmul",
+        "no_grad",
         "benchmark_matmul",
         "Kernel",
         "DEFAULT_BLOCK_SIZE",

@@ -1,5 +1,6 @@
 #include "cotorch/tensor.hpp"
 #include <limits>
+#include <list>
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -10,6 +11,7 @@ using namespace pybind11::literals;
 using cotorch::index_t;
 using cotorch::Kernel;
 using cotorch::KernelOptions;
+using cotorch::NoGrad;
 using cotorch::Tensor;
 using Shape = std::vector<index_t>;
 
@@ -84,6 +86,12 @@ auto benchmark(const Tensor &a, const Tensor &b, Kernel kernel,
                index_t block_size) {
   return a.benchmark_matmul(b, kernel, KernelOptions{block_size});
 }
+
+// Python's `with` needs a guard it can start and stop. The list lets one object
+// be entered again while it is already active.
+struct PyNoGrad {
+  std::list<NoGrad> guards;
+};
 } // namespace
 
 PYBIND11_MODULE(_core, m) {
@@ -180,8 +188,17 @@ PYBIND11_MODULE(_core, m) {
       .def_property_readonly("grad", &Tensor::grad)
       .def("backward", &Tensor::backward)
       .def("zero_grad", &Tensor::zero_grad)
+      .def("detach", &Tensor::detach)
       .def("benchmark_matmul", benchmark, "other"_a, "kernel"_a,
            "block_size"_a = block_size);
+
+  py::class_<PyNoGrad>(m, "no_grad")
+      .def(py::init<>())
+      .def("__enter__", [](PyNoGrad &self) { self.guards.emplace_back(); })
+      .def("__exit__", [](PyNoGrad &self, const py::args &) {
+        if (!self.guards.empty())
+          self.guards.pop_back();
+      });
 
   m.def("zeros", &Tensor::zeros, "shape"_a);
   m.def("ones", &Tensor::ones, "shape"_a);
