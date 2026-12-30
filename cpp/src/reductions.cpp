@@ -111,6 +111,8 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
     advance(idx, pos, new_shape, new_stride);
   }
 
+  record(out, {*this}, Op::MaxDim, {dim});
+
   if (keepdim) {
     out = out.unsqueeze(dim);
   }

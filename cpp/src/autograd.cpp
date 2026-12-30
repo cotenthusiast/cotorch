@@ -140,7 +140,16 @@ void Tensor::propagate() {
     break;
   }
   case Op::MaxDim: {
-    // TODO
+    Tensor temp = (*this)
+                      .unsqueeze(autograd_->args[0])
+                      .expand(autograd_->parents[0].shape());
+    Tensor mask = autograd_->parents[0].binary_op(
+        temp, [](float x, float y) { return x == y ? 1.0f : 0.0f; });
+    mask = mask / mask.sum(autograd_->args[0], true);
+    accumulate(autograd_->parents[0],
+               autograd_->grad->unsqueeze(autograd_->args[0])
+                       .expand(autograd_->parents[0].shape()) *
+                   mask);
     break;
   }
   case Op::MatMul: {
