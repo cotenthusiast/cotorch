@@ -14,6 +14,12 @@ bool recording = true;
 
 // ---------- autograd ----------
 
+NoGrad::NoGrad() {
+  previous_state = recording;
+  recording = false;
+}
+NoGrad::~NoGrad() { recording = true; }
+
 Tensor Tensor::grad() const {
   if (!autograd_->grad)
     throw std::runtime_error("no gradient yet, call backward() first");

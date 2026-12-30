@@ -229,4 +229,10 @@ struct AutogradInfo {
   bool used = false;
 };
 
+struct NoGrad {
+  NoGrad();
+  ~NoGrad();
+  bool previous_state;
+};
+
 } // namespace cotorch
