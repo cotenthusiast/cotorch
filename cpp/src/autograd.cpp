@@ -18,7 +18,7 @@ NoGrad::NoGrad() {
   previous_state = recording;
   recording = false;
 }
-NoGrad::~NoGrad() { recording = true; }
+NoGrad::~NoGrad() { recording = previous_state; }
 
 Tensor Tensor::grad() const {
   if (!autograd_->grad)
@@ -46,21 +46,14 @@ void Tensor::backward() {
   }
 
   autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
-  recording = false;
+  NoGrad no_grad;
 
   for (auto &t : path) {
     if (t.autograd_->op != Op::None) {
       t.autograd_->used = true;
     }
-    try {
-      t.propagate();
-    } catch (...) {
-      recording = true;
-      throw;
-    }
+    t.propagate();
   }
-
-  recording = true;
 }
 
 Tensor Tensor::detach() const {
