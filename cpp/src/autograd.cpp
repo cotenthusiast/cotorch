@@ -76,28 +76,44 @@ void Tensor::propagate() {
     break;
   }
   case Op::Add: {
-    accumulate(autograd_->parents[0], (*autograd_->grad));
-    accumulate(autograd_->parents[1], (*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0], (*autograd_->grad));
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1], (*autograd_->grad));
+    }
     break;
   }
   case Op::Sub: {
-    accumulate(autograd_->parents[0], *autograd_->grad);
-    accumulate(autograd_->parents[1], -(*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0], *autograd_->grad);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1], -(*autograd_->grad));
+    }
     break;
   }
   case Op::Mul: {
-    accumulate(autograd_->parents[0],
-               (*autograd_->grad) * autograd_->parents[1]);
-    accumulate(autograd_->parents[1],
-               (*autograd_->grad) * autograd_->parents[0]);
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 (*autograd_->grad) * autograd_->parents[1]);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 (*autograd_->grad) * autograd_->parents[0]);
+    }
     break;
   }
   case Op::Div: {
-    accumulate(autograd_->parents[0],
-               (*autograd_->grad) / autograd_->parents[1]);
-    accumulate(autograd_->parents[1],
-               -(*autograd_->grad * autograd_->parents[0]) /
-                   (autograd_->parents[1] * autograd_->parents[1]));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 (*autograd_->grad) / autograd_->parents[1]);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 -(*autograd_->grad * autograd_->parents[0]) /
+                     (autograd_->parents[1] * autograd_->parents[1]));
+    }
     break;
   }
   case Op::Neg: {
@@ -166,10 +182,14 @@ void Tensor::propagate() {
     break;
   }
   case Op::MatMul: {
-    accumulate(autograd_->parents[0],
-               autograd_->grad->matmul(autograd_->parents[1].transpose()));
-    accumulate(autograd_->parents[1],
-               autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 autograd_->grad->matmul(autograd_->parents[1].transpose()));
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    }
     break;
   }
   case Op::Transpose: {
