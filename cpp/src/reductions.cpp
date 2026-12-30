@@ -46,6 +46,7 @@ Tensor Tensor::sum(index_t dim, bool keepdim) const {
     (*out.memory_)[i] = total;
     advance(idx, pos, new_shape, new_stride);
   }
+  record(out, {*this}, Op::SumDim, {dim});
 
   if (keepdim) {
     out = out.unsqueeze(dim);
@@ -74,7 +75,9 @@ Tensor Tensor::max() const {
       max = value;
     }
   }
-  return Tensor::full({}, max);
+  Tensor result = Tensor::full({}, max);
+  record(result, {*this}, Op::Max);
+  return result;
 }
 Tensor Tensor::max(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
@@ -107,6 +110,8 @@ Tensor Tensor::max(index_t dim, bool keepdim) const {
     (*out.memory_)[i] = max;
     advance(idx, pos, new_shape, new_stride);
   }
+
+  record(out, {*this}, Op::MaxDim, {dim});
 
   if (keepdim) {
     out = out.unsqueeze(dim);

@@ -1,3 +1,4 @@
+#include "cotorch/matmul.hpp"
 #include "cotorch/tensor.hpp"
 #include <algorithm>
 #include <memory>
@@ -13,6 +14,12 @@ bool recording = true;
 
 // ---------- autograd ----------
 
+NoGrad::NoGrad() {
+  previous_state = recording;
+  recording = false;
+}
+NoGrad::~NoGrad() { recording = previous_state; }
+
 Tensor Tensor::grad() const {
   if (!autograd_->grad)
     throw std::runtime_error("no gradient yet, call backward() first");
@@ -23,12 +30,6 @@ bool Tensor::requires_grad() const { return autograd_->requires_grad; }
 void Tensor::set_requires_grad(bool flag) { autograd_->requires_grad = flag; }
 void Tensor::zero_grad() { autograd_->grad = nullptr; }
 void Tensor::backward() {
-  // TODO: throw if this graph has already been used
-  // TODO: turn recording back on if something throws
-  recording = false;
-
-  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
-
   std::vector<Tensor> path;
   std::unordered_set<AutogradInfo *> seen;
 
@@ -37,10 +38,26 @@ void Tensor::backward() {
   std::reverse(path.begin(), path.end());
 
   for (auto &t : path) {
-    t.propagate();
+    if (t.autograd_->op != Op::None && t.autograd_->used) {
+      throw std::runtime_error(
+          "backward: this graph has already been used, run "
+          "the forward pass again");
+    }
   }
 
-  recording = true;
+  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
+  NoGrad no_grad;
+
+  for (auto &t : path) {
+    if (t.autograd_->op != Op::None) {
+      t.autograd_->used = true;
+    }
+    t.propagate();
+  }
+}
+
+Tensor Tensor::detach() const {
+  return Tensor(memory_, shape_, stride_, offset_);
 }
 
 // ---------- autograd helpers ----------
@@ -62,48 +79,72 @@ void Tensor::propagate() {
     break;
   }
   case Op::Add: {
-    accumulate(autograd_->parents[0], (*autograd_->grad));
-    accumulate(autograd_->parents[1], (*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0], (*autograd_->grad));
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1], (*autograd_->grad));
+    }
     break;
   }
   case Op::Sub: {
-    accumulate(autograd_->parents[0], *autograd_->grad);
-    accumulate(autograd_->parents[1], -(*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0], *autograd_->grad);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1], -(*autograd_->grad));
+    }
     break;
   }
   case Op::Mul: {
-    accumulate(autograd_->parents[0],
-               (*autograd_->grad) * autograd_->parents[1]);
-    accumulate(autograd_->parents[1],
-               (*autograd_->grad) * autograd_->parents[0]);
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 (*autograd_->grad) * autograd_->parents[1]);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 (*autograd_->grad) * autograd_->parents[0]);
+    }
     break;
   }
   case Op::Div: {
-    accumulate(autograd_->parents[0],
-               (*autograd_->grad) / autograd_->parents[1]);
-    accumulate(autograd_->parents[1],
-               -(*autograd_->grad * autograd_->parents[0]) /
-                   (autograd_->parents[1] * autograd_->parents[1]));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 (*autograd_->grad) / autograd_->parents[1]);
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 -(*autograd_->grad * autograd_->parents[0]) /
+                     (autograd_->parents[1] * autograd_->parents[1]));
+    }
     break;
   }
   case Op::Neg: {
-    // TODO
+    accumulate(autograd_->parents[0], -(*autograd_->grad));
     break;
   }
   case Op::Exp: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad * (*this));
     break;
   }
   case Op::Log: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad / autograd_->parents[0]);
     break;
   }
   case Op::Sqrt: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad / (*this * 2.0f));
     break;
   }
   case Op::Abs: {
-    // TODO
+    Tensor mask = autograd_->parents[0].unary_op([](float x) {
+      if (x > 0) {
+        return 1.0f;
+      } else if (x < 0) {
+        return -1.0f;
+      }
+      return 0.0f;
+    });
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
     break;
   }
   case Op::Relu: {
@@ -118,60 +159,89 @@ void Tensor::propagate() {
     break;
   }
   case Op::SumDim: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               (autograd_->grad->unsqueeze(autograd_->args[0])
+                    .expand(autograd_->parents[0].shape())));
     break;
   }
   case Op::Max: {
-    // TODO
+    Tensor mask = autograd_->parents[0].binary_op(
+        *this, [](float x, float y) { return x == y ? 1.0f : 0.0f; });
+    mask = mask / mask.sum();
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
     break;
   }
   case Op::MaxDim: {
-    // TODO
+    Tensor temp = (*this)
+                      .unsqueeze(autograd_->args[0])
+                      .expand(autograd_->parents[0].shape());
+    Tensor mask = autograd_->parents[0].binary_op(
+        temp, [](float x, float y) { return x == y ? 1.0f : 0.0f; });
+    mask = mask / mask.sum(autograd_->args[0], true);
+    accumulate(autograd_->parents[0],
+               autograd_->grad->unsqueeze(autograd_->args[0])
+                       .expand(autograd_->parents[0].shape()) *
+                   mask);
     break;
   }
   case Op::MatMul: {
-    accumulate(autograd_->parents[0],
-               autograd_->grad->matmul(autograd_->parents[1].transpose()));
-    accumulate(autograd_->parents[1],
-               autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    if (autograd_->parents[0].requires_grad()) {
+      accumulate(autograd_->parents[0],
+                 autograd_->grad->matmul(autograd_->parents[1].transpose()));
+    }
+    if (autograd_->parents[1].requires_grad()) {
+      accumulate(autograd_->parents[1],
+                 autograd_->parents[0].transpose().matmul(*autograd_->grad));
+    }
     break;
   }
   case Op::Transpose: {
-    // TODO
+    accumulate(
+        autograd_->parents[0],
+        autograd_->grad->transpose(autograd_->args[0], autograd_->args[1]));
     break;
   }
   case Op::Permute: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->permute(autograd_->args));
     break;
   }
   case Op::Unsqueeze: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Squeeze: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Narrow: {
-    // TODO
+    Tensor zeroes = Tensor::zeros(autograd_->parents[0].shape());
+    Tensor window = zeroes.narrow(autograd_->args[0], autograd_->args[1],
+                                  autograd_->args[2]);
+    window -= -(*autograd_->grad);
+    accumulate(autograd_->parents[0], zeroes);
     break;
   }
   case Op::View: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Expand: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad);
     break;
   }
   case Op::Contiguous: {
-    // TODO
+    accumulate(autograd_->parents[0], *autograd_->grad);
     break;
   }
   }
 }
 
-void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
+void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op,
+                    std::vector<index_t> args) {
   if (!recording) {
     return;
   }
@@ -180,6 +250,7 @@ void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
       result.autograd_->parents = parents;
       result.autograd_->op = op;
       result.autograd_->requires_grad = true;
+      result.autograd_->args = args;
     }
   }
 }

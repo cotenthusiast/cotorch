@@ -163,6 +163,7 @@ public:
   void set_requires_grad(bool flag);
   void zero_grad();
   void backward();
+  Tensor detach() const;
 
 private:
   // ---------- data ----------
@@ -209,7 +210,8 @@ private:
   void topo(std::vector<Tensor> &path,
             std::unordered_set<AutogradInfo *> &seen);
   void propagate();
-  static void record(Tensor result, std::vector<Tensor> parents, Op op);
+  static void record(Tensor result, std::vector<Tensor> parents, Op op,
+                     std::vector<index_t> args = {});
   static void accumulate(Tensor &parent, const Tensor &grad);
 };
 
@@ -223,6 +225,14 @@ struct AutogradInfo {
   std::vector<Tensor> parents;
   Op op = Op::None;
   bool requires_grad = false;
+  std::vector<index_t> args;
+  bool used = false;
+};
+
+struct NoGrad {
+  NoGrad();
+  ~NoGrad();
+  bool previous_state;
 };
 
 } // namespace cotorch

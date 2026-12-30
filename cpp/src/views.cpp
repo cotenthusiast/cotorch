@@ -20,6 +20,7 @@ Tensor Tensor::transpose(index_t dim1, index_t dim2) const {
   std::swap(new_shape[dim1], new_shape[dim2]);
   std::swap(new_stride[dim1], new_stride[dim2]);
   Tensor tensor = Tensor(memory_, new_shape, new_stride, offset_);
+  record(tensor, {*this}, Op::Transpose, {dim1, dim2});
   return tensor;
 }
 
@@ -36,8 +37,9 @@ Tensor Tensor::unsqueeze(index_t dim) const {
   } else {
     new_stride.insert(new_stride.begin() + dim, 1);
   }
-
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Unsqueeze, shape_);
+  return result;
 }
 
 Tensor Tensor::squeeze(index_t dim) const {
@@ -55,7 +57,9 @@ Tensor Tensor::squeeze(index_t dim) const {
       new_stride.begin() +
       dim); // removes the element at position dim, shifts the rest left
 
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Squeeze, shape_);
+  return result;
 }
 
 Tensor Tensor::squeeze() const {
@@ -67,7 +71,9 @@ Tensor Tensor::squeeze() const {
       new_stride.push_back(stride_[i]);
     }
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Squeeze, shape_);
+  return result;
 }
 
 Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {
@@ -85,7 +91,9 @@ Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {
     throw std::overflow_error("narrow: offset exceeds index range");
   }
   index_t new_offset = offset_ + stride_[dim] * start;
-  return Tensor(memory_, new_shape, stride_, new_offset);
+  Tensor result = Tensor(memory_, new_shape, stride_, new_offset);
+  record(result, {*this}, Op::Narrow, {dim, start, length});
+  return result;
 }
 
 Tensor Tensor::select(index_t dim, index_t index) const {
@@ -108,11 +116,15 @@ Tensor Tensor::permute(std::vector<index_t> dims) const {
 
   std::vector<index_t> new_shape;
   std::vector<index_t> new_stride;
+  std::vector<index_t> undo(ndim());
   for (index_t i = 0; i < ndim(); i++) {
     new_shape.push_back(shape_[dims[i]]);
     new_stride.push_back(stride_[dims[i]]);
+    undo[dims[i]] = i;
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Permute, undo);
+  return result;
 }
 
 Tensor Tensor::view(std::vector<index_t> new_shape) const {
@@ -125,7 +137,9 @@ Tensor Tensor::view(std::vector<index_t> new_shape) const {
                                 " elements as shape with " +
                                 std::to_string(numel(new_shape)));
   }
-  return Tensor(memory_, new_shape, ideal_strides(new_shape), offset_);
+  Tensor result = Tensor(memory_, new_shape, ideal_strides(new_shape), offset_);
+  record(result, {*this}, Op::View, shape_);
+  return result;
 }
 
 Tensor Tensor::reshape(std::vector<index_t> new_shape) const {
@@ -160,7 +174,9 @@ Tensor Tensor::expand(std::vector<index_t> new_shape) const {
       }
     }
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Expand);
+  return result;
 }
 
 // ---------- layout ----------
@@ -177,6 +193,7 @@ Tensor Tensor::contiguous() const {
   }
   auto storage = std::make_shared<std::vector<float>>(std::move(buf));
   Tensor tensor = Tensor(storage, shape_, ideal_strides(shape_), 0);
+  record(tensor, {*this}, Op::Contiguous);
   return tensor;
 }
 
