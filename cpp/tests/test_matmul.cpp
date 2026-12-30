@@ -1,9 +1,9 @@
 #include "cotorch/matmul.hpp"
 
-#include <cmath>
 #include <cinttypes>
-#include <iterator>
+#include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <stdexcept>
 #include <vector>
 

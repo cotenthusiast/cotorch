@@ -122,7 +122,8 @@ static void check_reuse_throws(const char *name, Tensor first, Tensor second) {
       second.backward();
       problem = "second backward() did not throw";
     } catch (const std::runtime_error &e) {
-      if (std::string(e.what()).find("already been used") == std::string::npos) {
+      if (std::string(e.what()).find("already been used") ==
+          std::string::npos) {
         problem = std::string("second backward() threw: ") + e.what();
       }
     }
@@ -154,8 +155,8 @@ int main() {
     c[i] = 0.5f * static_cast<float>(static_cast<int>(i * 7 % 24) - 11);
   }
   const Tensor cube = Tensor::from_data(c, {2, 3, 4});
-  const Tensor gaps = Tensor::from_data({1.5f, -2, 3, 0.5f, -1, 2.5f},
-                                        {1, 3, 1, 2});
+  const Tensor gaps =
+      Tensor::from_data({1.5f, -2, 3, 0.5f, -1, 2.5f}, {1, 3, 1, 2});
 
   // Fresh copies, so tests don't share gradients.
   auto run = [](const char *name, const Fn &fn, const Inputs &in,
