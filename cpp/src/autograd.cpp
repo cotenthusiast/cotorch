@@ -166,7 +166,8 @@ void Tensor::propagate() {
     break;
   }
   case Op::View: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->reshape(autograd_->args));
     break;
   }
   case Op::Expand: {

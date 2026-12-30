@@ -125,7 +125,9 @@ Tensor Tensor::view(std::vector<index_t> new_shape) const {
                                 " elements as shape with " +
                                 std::to_string(numel(new_shape)));
   }
-  return Tensor(memory_, new_shape, ideal_strides(new_shape), offset_);
+  Tensor result = Tensor(memory_, new_shape, ideal_strides(new_shape), offset_);
+  record(result, {*this}, Op::View, shape_);
+  return result;
 }
 
 Tensor Tensor::reshape(std::vector<index_t> new_shape) const {
