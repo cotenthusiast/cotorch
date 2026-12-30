@@ -152,7 +152,8 @@ void Tensor::propagate() {
     break;
   }
   case Op::Permute: {
-    // TODO
+    accumulate(autograd_->parents[0],
+               autograd_->grad->permute(autograd_->args));
     break;
   }
   case Op::Unsqueeze: {

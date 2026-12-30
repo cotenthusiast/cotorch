@@ -114,11 +114,15 @@ Tensor Tensor::permute(std::vector<index_t> dims) const {
 
   std::vector<index_t> new_shape;
   std::vector<index_t> new_stride;
+  std::vector<index_t> undo(ndim());
   for (index_t i = 0; i < ndim(); i++) {
     new_shape.push_back(shape_[dims[i]]);
     new_stride.push_back(stride_[dims[i]]);
+    undo[dims[i]] = i;
   }
-  return Tensor(memory_, new_shape, new_stride, offset_);
+  Tensor result = Tensor(memory_, new_shape, new_stride, offset_);
+  record(result, {*this}, Op::Permute, undo);
+  return result;
 }
 
 Tensor Tensor::view(std::vector<index_t> new_shape) const {
