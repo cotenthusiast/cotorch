@@ -133,7 +133,10 @@ void Tensor::propagate() {
     break;
   }
   case Op::Max: {
-    // TODO
+    Tensor mask = autograd_->parents[0].binary_op(
+        *this, [](float x, float y) { return x == y ? 1.0f : 0.0f; });
+    mask = mask / mask.sum();
+    accumulate(autograd_->parents[0], *autograd_->grad * mask);
     break;
   }
   case Op::MaxDim: {

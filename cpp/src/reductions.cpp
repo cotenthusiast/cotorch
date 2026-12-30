@@ -75,7 +75,9 @@ Tensor Tensor::max() const {
       max = value;
     }
   }
-  return Tensor::full({}, max);
+  Tensor result = Tensor::full({}, max);
+  record(result, {*this}, Op::Max);
+  return result;
 }
 Tensor Tensor::max(index_t dim, bool keepdim) const {
   dim = normalize_dim(dim, ndim());
