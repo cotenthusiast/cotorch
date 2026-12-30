@@ -1,3 +1,4 @@
+#include "cotorch/matmul.hpp"
 #include "cotorch/tensor.hpp"
 #include <algorithm>
 #include <memory>
@@ -179,7 +180,8 @@ void Tensor::propagate() {
   }
 }
 
-void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
+void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op,
+                    std::vector<index_t> args) {
   if (!recording) {
     return;
   }
@@ -188,6 +190,7 @@ void Tensor::record(Tensor result, std::vector<Tensor> parents, Op op) {
       result.autograd_->parents = parents;
       result.autograd_->op = op;
       result.autograd_->requires_grad = true;
+      result.autograd_->args = args;
     }
   }
 }
