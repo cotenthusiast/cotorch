@@ -91,7 +91,9 @@ Tensor Tensor::narrow(index_t dim, index_t start, index_t length) const {
     throw std::overflow_error("narrow: offset exceeds index range");
   }
   index_t new_offset = offset_ + stride_[dim] * start;
-  return Tensor(memory_, new_shape, stride_, new_offset);
+  Tensor result = Tensor(memory_, new_shape, stride_, new_offset);
+  record(result, {*this}, Op::Narrow, {dim, start, length});
+  return result;
 }
 
 Tensor Tensor::select(index_t dim, index_t index) const {

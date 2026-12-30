@@ -181,7 +181,11 @@ void Tensor::propagate() {
     break;
   }
   case Op::Narrow: {
-    // TODO
+    Tensor zeroes = Tensor::zeros(autograd_->parents[0].shape());
+    Tensor window = zeroes.narrow(autograd_->args[0], autograd_->args[1],
+                                  autograd_->args[2]);
+    window -= -(*autograd_->grad);
+    accumulate(autograd_->parents[0], zeroes);
     break;
   }
   case Op::View: {
