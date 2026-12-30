@@ -24,12 +24,6 @@ bool Tensor::requires_grad() const { return autograd_->requires_grad; }
 void Tensor::set_requires_grad(bool flag) { autograd_->requires_grad = flag; }
 void Tensor::zero_grad() { autograd_->grad = nullptr; }
 void Tensor::backward() {
-  // TODO: throw if this graph has already been used
-  // TODO: turn recording back on if something throws
-  recording = false;
-
-  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
-
   std::vector<Tensor> path;
   std::unordered_set<AutogradInfo *> seen;
 
@@ -38,6 +32,20 @@ void Tensor::backward() {
   std::reverse(path.begin(), path.end());
 
   for (auto &t : path) {
+    if (t.autograd_->op != Op::None && t.autograd_->used) {
+      throw std::runtime_error(
+          "backward: this graph has already been used, run "
+          "the forward pass again");
+    }
+  }
+
+  autograd_->grad = std::make_shared<Tensor>(Tensor::ones(shape_));
+  recording = false;
+
+  for (auto &t : path) {
+    if (t.autograd_->op != Op::None) {
+      t.autograd_->used = true;
+    }
     t.propagate();
   }
 

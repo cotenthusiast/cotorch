@@ -225,6 +225,7 @@ struct AutogradInfo {
   Op op = Op::None;
   bool requires_grad = false;
   std::vector<index_t> args;
+  bool used = false;
 };
 
 } // namespace cotorch
