@@ -1,8 +1,11 @@
+def log_softmax(x, dim):
+    z = x - x.detach().max(dim, keepdim=True)
+    return z - z.exp().sum(dim, keepdim=True).log()
+
+
 def softmax(x, dim):
-    exps = x.exp()
-    return exps / exps.sum(dim, keepdim=True)
+    return log_softmax(x, dim).exp()
 
 
 def cross_entropy(logits, y):
-    correct = (softmax(logits, 1) * y).sum(1)
-    return -correct.log().mean()
+    return -(log_softmax(logits, 1) * y).sum(1).mean()
