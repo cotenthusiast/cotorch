@@ -27,15 +27,14 @@ CXXFLAGS="-march=native" pip install --no-cache-dir --force-reinstall cotorch
 ## OpenBLAS
 
 There is an optional matmul kernel that calls OpenBLAS, for comparison with
-CoTorch's own. It is off by default. Release 0.1.0 on PyPI doesn't include it,
-so install from GitHub with OpenBLAS and its headers already on your machine.
+CoTorch's own. It is off by default. To include it, build with OpenBLAS and its
+headers already on your machine.
 
 ```sh
 sudo dnf install openblas-devel        # Fedora
 sudo apt-get install libopenblas-dev   # Ubuntu
 
-pip install --no-cache-dir --force-reinstall \
-  "git+https://github.com/cotenthusiast/cotorch" \
+pip install --no-cache-dir --force-reinstall cotorch \
   -C cmake.define.COTORCH_USE_OPENBLAS=ON
 ```
 
@@ -85,22 +84,74 @@ NumPy and `numpy.asarray(tensor)` to view tensor data.
 Reverse-mode autograd works for these operations:
 
 - `+`, `-`, `*` and `/`, between tensors (with broadcasting) or with a number
-- `relu()`
-- `sum()` and `mean()` over all elements
+- negation, `exp()`, `log()`, `sqrt()`, `abs()` and `relu()`
+- `sum()`, `mean()` and `max()`, over all elements or along a dimension
 - matrix multiplication (`@` or `matmul`), including batches
+- `transpose`, `permute`, `reshape`, `view`, `flatten`, `squeeze`,
+  `unsqueeze`, `narrow`, `select`, `expand` and `contiguous`
 
-The other operations have no gradients yet. This includes negation (`-x`),
-`exp`, `log`, `sqrt`, `abs`, `max`, `sum` and `mean` along a dimension, and
-view operations such as `transpose` and `reshape`. Using one silently stops the
-gradient there, so the gradients before it can be missing or wrong.
+Gradients add up until you call `zero_grad()`. Calling `backward()` twice on the
+same graph raises an error, so run the forward pass again first. In-place
+changes (`-=`, `fill` and item assignment) are not tracked.
 
-Calling `backward()` twice on the same graph also gives wrong gradients.
+`with cotorch.no_grad():` turns recording off, and `x.detach()` returns a tensor
+that shares the data of `x` but passes no gradient back.
+
+## Training
+
+`cotorch.functional` has `softmax` and `cross_entropy`, which takes one-hot
+targets. `cotorch.optim` has `Adam` and `SGD`. This learns XOR:
+
+```python
+import cotorch as ct
+from cotorch.functional import cross_entropy
+from cotorch.optim import Adam
+
+ct.manual_seed(0)
+x = ct.from_data([0, 0, 0, 1, 1, 0, 1, 1], [4, 2])  # XOR inputs
+y = ct.from_data([1, 0, 0, 1, 0, 1, 1, 0], [4, 2])  # one-hot targets
+
+w1, b1 = ct.randn([2, 8]), ct.zeros([1, 8])
+w2, b2 = ct.randn([8, 2]), ct.zeros([1, 2])
+weights = [w1, b1, w2, b2]
+for w in weights:
+    w.requires_grad = True
+
+optimizer = Adam(weights, lr=0.05)
+for step in range(201):
+    optimizer.zero_grad()
+    loss = cross_entropy((x @ w1 + b1).relu() @ w2 + b2, y)
+    loss.backward()
+    optimizer.step()
+    if step % 100 == 0:
+        print(step, loss.item())
+
+with ct.no_grad():
+    logits = (x @ w1 + b1).relu() @ w2 + b2
+print(logits.argmax(1))
+```
+
+The last line prints `[0, 1, 1, 0]`.
 
 [corollary](https://github.com/cotenthusiast/corollary) uses CoTorch to train a
 784-128-10 network on Fashion-MNIST to 89.0% validation accuracy.
 
-Next steps are the remaining gradients, then cross-entropy, then a small
-transformer.
+The next step is a small transformer in corollary.
+
+## Training speed
+
+One training step of a 784-128-10 network (batch 32, squared error, SGD) on
+random data of the same shape as Fashion-MNIST:
+
+| Version | Time per step |
+|---|---:|
+| 0.1.0 | 24.70 ms |
+| 0.2.0 | 0.94 ms |
+
+That is about 26× faster, with the same final loss. Each time is the median of
+3 runs of 300 steps on a laptop with an AMD Ryzen AI 7 350, pinned to one core,
+using the default build (no `-march=native`), GCC 15.3.1 and Python 3.14.7 on
+Fedora 43.
 
 ## Build and test
 
