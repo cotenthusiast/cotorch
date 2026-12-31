@@ -26,10 +26,25 @@ class Adam:
             v_share = 0.001 / (1 - 0.999**self.t)
             v -= v_share * (v - w.grad * w.grad)
 
-            w -= self.lr * (m / v.sqrt() + self.eps)
+            w -= self.lr * (m / (v.sqrt() + self.eps))
 
         self.t += 1
 
     def zero_grad(self):
+        for w in self.weights:
+            w.zero_grad()
+
+
+class SGD:
+    def __init__(self, weights, lr=0.01):
+        self.weights = weights
+        self.lr = lr
+
+    def step(self):
+        for w in self.weights:
+            w -= self.lr * w.grad
+
+    def zero_grad(self):
+
         for w in self.weights:
             w.zero_grad()
