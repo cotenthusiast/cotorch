@@ -8,11 +8,13 @@ import cotorch
 ATOL = 1e-6
 RTOL = 1e-5
 
-KERNELS = pytest.mark.parametrize(
-    "kernel",
-    list(cotorch.Kernel.__members__.values()),
-    ids=list(cotorch.Kernel.__members__),
-)
+params = [
+    pytest.param(kernel, id=name) for name, kernel in cotorch.Kernel.__members__.items()
+]
+if "OpenBLAS" not in cotorch.Kernel.__members__:
+    skip = pytest.mark.skip(reason="built without COTORCH_USE_OPENBLAS")
+    params.append(pytest.param(None, id="OpenBLAS", marks=skip))
+KERNELS = pytest.mark.parametrize("kernel", params)
 
 
 def random_matrix(rows, cols, seed):
@@ -121,6 +123,29 @@ def test_matmul_transposed_inputs(left, right):
     expected = a.swapaxes(-1, -2) @ b.swapaxes(-1, -2)
     for result in (x @ y, x.matmul(y), cotorch.matmul(x, y)):
         np.testing.assert_array_equal(np.asarray(result), expected)
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ((5, 3, 2), (5, 2, 4)),
+        ((2, 1, 3, 2), (1, 5, 2, 4)),
+        ((3, 2), (5, 2, 4)),
+        # Empty: no rows, no inner dimension, no columns, no batches.
+        ((0, 3), (3, 2)),
+        ((2, 0), (0, 3)),
+        ((2, 3), (3, 0)),
+        ((0, 2, 3), (0, 3, 4)),
+    ],
+)
+@KERNELS
+def test_matmul_batched_and_empty(left, right, kernel):
+    a = np.arange(math.prod(left), dtype=np.float32).reshape(left)
+    b = np.arange(math.prod(right), dtype=np.float32).reshape(right)
+    actual, _ = cotorch.benchmark_matmul(
+        cotorch.from_buffer(a), cotorch.from_buffer(b), kernel
+    )
+    np.testing.assert_array_equal(np.asarray(actual), a @ b)
 
 
 @pytest.mark.parametrize(
