@@ -1,3 +1,7 @@
+#ifdef COTORCH_USE_OPENBLAS
+#include <cblas.h>
+#endif
+
 #include "cotorch/matmul.hpp"
 
 #include <algorithm>
@@ -13,6 +17,15 @@ namespace {
 // Contract for all kernels: a, b and x are contiguous, row-major and already
 // offset to their first element. a is M x K, b is K x N, x is M x N and
 // zero-filled.
+
+#ifdef COTORCH_USE_OPENBLAS
+void openBLAS(const float *a, const float *b, float *x, index_t M, index_t K,
+              index_t N, const KernelOptions &opts) {
+  (void)opts;
+  cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, M, N, K, 1, a, K, b, N,
+              0, x, N);
+}
+#endif
 
 void naive(const float *a, const float *b, float *x, index_t M, index_t K,
            index_t N, const KernelOptions &opts) {

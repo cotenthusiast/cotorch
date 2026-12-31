@@ -22,3 +22,19 @@ jobs:
       - run: ctest --test-dir cpp/build --output-on-failure
       - run: python -m pip install ".[dev]"
       - run: python -m pytest -v
+
+  openblas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y libopenblas-dev
+      - run: cmake -S cpp -B cpp/build -DCOTORCH_USE_OPENBLAS=ON
+      - run: cmake --build cpp/build
+      - run: ctest --test-dir cpp/build --output-on-failure
+      - run: python -m pip install ".[dev]" -C cmake.define.COTORCH_USE_OPENBLAS=ON
+      # Without this, a switch that stopped working would only skip tests.
+      - run: python -c "import cotorch; cotorch.Kernel.OpenBLAS"
+      - run: python -m pytest -v
