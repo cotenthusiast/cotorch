@@ -24,6 +24,43 @@ run on a different CPU.
 CXXFLAGS="-march=native" pip install --no-cache-dir --force-reinstall cotorch
 ```
 
+## OpenBLAS
+
+There is an optional matmul kernel that calls OpenBLAS, for comparison with
+CoTorch's own. It is off by default. Release 0.1.0 on PyPI doesn't include it,
+so install from GitHub with OpenBLAS and its headers already on your machine.
+
+```sh
+sudo dnf install openblas-devel        # Fedora
+sudo apt-get install libopenblas-dev   # Ubuntu
+
+pip install --no-cache-dir --force-reinstall \
+  "git+https://github.com/cotenthusiast/cotorch" \
+  -C cmake.define.COTORCH_USE_OPENBLAS=ON
+```
+
+Choose the kernel with `benchmark_matmul`, which returns the product and the
+times in milliseconds. `@` and `matmul` still use CoTorch's default kernel.
+
+```python
+import cotorch as ct
+
+a = ct.rand([1024, 1024])
+b = ct.rand([1024, 1024])
+x, times = ct.benchmark_matmul(a, b, ct.Kernel.OpenBLAS)
+print(times["kernel"])
+```
+
+CoTorch's kernels are single-threaded, so for a fair comparison set
+`OPENBLAS_NUM_THREADS=1` before Python starts.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python your_script.py
+```
+
+The build links `libopenblas`. On Fedora that is the serial build, which only
+ever uses one thread. On Ubuntu it is usually multithreaded.
+
 ## Autograd
 
 ```python
@@ -77,6 +114,9 @@ ctest --test-dir cpp/build --output-on-failure
 python -m pip install ".[dev]"
 python -m pytest -v
 ```
+
+To include the OpenBLAS kernel, add `-DCOTORCH_USE_OPENBLAS=ON` to the first
+`cmake` command and `-C cmake.define.COTORCH_USE_OPENBLAS=ON` to `pip install`.
 
 The default build is Release without `-march=native`. To rebuild the Python
 extension with the benchmark flags on GCC, run the following after installation.
