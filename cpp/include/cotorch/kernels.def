@@ -10,3 +10,6 @@
 COTORCH_KERNEL(Naive, naive)
 COTORCH_KERNEL(IKJ, ikj)
 COTORCH_KERNEL(Blocked, cache_blocking)
+#ifdef COTORCH_USE_OPENBLAS
+COTORCH_KERNEL(OpenBLAS, openBLAS)
+#endif
