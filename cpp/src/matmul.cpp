@@ -21,7 +21,7 @@ namespace {
 #ifdef COTORCH_USE_OPENBLAS
 void openBLAS(const float *a, const float *b, float *x, index_t M, index_t K,
               index_t N, const KernelOptions &opts) {
-  void(opts);
+  (void)opts;
   cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, M, N, K, 1, a, K, b, N,
               0, x, N);
 }

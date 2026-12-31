@@ -28,6 +28,24 @@ add_library(cotorch_matmul STATIC src/matmul.cpp)
 set_target_properties(cotorch_matmul PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cotorch_matmul PUBLIC include)
 
+option(COTORCH_USE_OPENBLAS "Add a matmul kernel that calls OpenBLAS" OFF)
+if(COTORCH_USE_OPENBLAS)
+  # The suffix covers distros such as Fedora that keep cblas.h in openblas/.
+  find_path(OPENBLAS_INCLUDE_DIR cblas.h PATH_SUFFIXES openblas)
+  find_library(OPENBLAS_LIBRARY openblas)
+  if(NOT OPENBLAS_INCLUDE_DIR OR NOT OPENBLAS_LIBRARY)
+    message(FATAL_ERROR
+      "COTORCH_USE_OPENBLAS is ON but OpenBLAS was not found "
+      "(cblas.h: ${OPENBLAS_INCLUDE_DIR}, library: ${OPENBLAS_LIBRARY}).\n"
+      "Install openblas-devel (Fedora) or libopenblas-dev (Ubuntu), or set "
+      "CMAKE_PREFIX_PATH to where OpenBLAS is installed.")
+  endif()
+  target_include_directories(cotorch_matmul PRIVATE ${OPENBLAS_INCLUDE_DIR})
+  target_link_libraries(cotorch_matmul PRIVATE ${OPENBLAS_LIBRARY})
+  # PUBLIC: kernels.def also builds the Kernel enum in the header and bindings.
+  target_compile_definitions(cotorch_matmul PUBLIC COTORCH_USE_OPENBLAS)
+endif()
+
 add_library(cotorch_tensor STATIC
   src/tensor.cpp
   src/views.cpp
